@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
@@ -16,7 +17,7 @@ namespace Godhome;
 /// Boss 场地不搬，打的都是本作的 Boss（雕像、门接到本作的 Boss 和万神殿上，见 Hk1Hall、Hk1Doors）。
 ///
 /// 存档里的复活点始终是本作的场景（织忆圣所的长椅，见 SaveSanitizePatch），没有前作或插件时读档照样能进；
-/// 有前作时一进来就转到前厅。
+/// 启用前作时，读档直接进入最近一次坐过长椅的大厅房间，首次进入落在前厅。
 /// </summary>
 internal static class Hk1Lobby
 {
@@ -30,7 +31,7 @@ internal static class Hk1Lobby
     /// <summary>前作每个 Boss 场景（包括温泉）都有的入口门（前作 BossSequenceController 进下一场就走它）。</summary>
     internal const string DreamEnterGate = "door_dreamEnter";
 
-    /// <summary>前厅里死亡、读档后醒来的地方（前作在神居里死亡也是在这里醒来）。长椅是前作的 FSM，坐上去未必起得来，不用。</summary>
+    /// <summary>前厅里默认的落点。还没坐过大厅长椅的存档也从这里进。</summary>
     internal const string ArriveMarker = "Death Respawn Marker";
 
     /// <summary>前作雕像、门的回程门名的前缀（BossStatue.Awake / BossSequenceDoor.Start 把物体名接在后面）。</summary>
@@ -47,6 +48,9 @@ internal static class Hk1Lobby
     internal static bool Active { get; private set; }
 
     internal static bool IsHub(string scene) => Array.IndexOf(Hub, scene) >= 0;
+
+    /// <summary>大厅三个房间里那张存档椅的物体名（前厅叫 RestBench，手办屋、屋顶叫 RestBench (1)；读前作场景文件核对过）。</summary>
+    internal static string BenchMarker(string scene) => scene == Atrium ? "RestBench" : "RestBench (1)";
 
     /// <summary>是不是搬过来的前作场景（神居三个房间或温泉）。存档里不能写这些场景名（SaveSanitizePatch）。</summary>
     internal static bool IsHk1Scene(string? scene) => scene != null && Array.IndexOf(All, scene) >= 0;
@@ -179,12 +183,15 @@ internal static class Hk1Lobby
         m.respawnFacingRight = true;
     }
 
-    /// <summary>前作神居里能不能交互（我们的界面开着、搭建没完成时不行）。</summary>
+    /// <summary>
+    /// 前作神居里能不能交互：我们的界面（挑战面板、结算）开着时不行。
+    /// 到 0.10.7 手办屋雕石像时也不行（黑幕挡着）；0.10.8（PR #2）起雕像一边雕一边就能看、能挑战，不再算。
+    /// </summary>
     internal static bool InteractionBlocked =>
-        LoomUI.Instance != null && (LoomUI.Instance.ChallengeBusy || LoomUI.Instance.ResultBusy) || Hk1Hall.Busy;
+        LoomUI.Instance != null && (LoomUI.Instance.ChallengeBusy || LoomUI.Instance.ResultBusy);
 
-    /// <summary>大厅准备好了（结算、自检等它）：在前作神居里、手办屋的雕像换好了。</summary>
-    internal static bool Ready => InHub && !Hk1Hall.Busy;
+    /// <summary>大厅准备好了（结算、自检等它）：人在前作神居的房间里。手办屋的石像可能还在雕（Hk1Hall.Carving），不等它。</summary>
+    internal static bool Ready => InHub;
 
     /// <summary>
     /// 前作的 FSM 走到一半被我们截走（开战、开万神殿）：它关掉的暂停、拿走的操作还回来，
@@ -279,6 +286,31 @@ internal static class Hk1Lobby
         }
         GameObject[] roots = scene.GetRootGameObjects();
         (int triggers, int debug, int fsms) = Sanitize(roots);
+        GameManager gm = GameManager.UnsafeInstance;
+        ModeController? mode = ModeController.Instance;
+        // 读档直接落在前作的房间里（0.10.8，PR #2）：落点是这张存档椅或前厅的默认落点，都是前作的 RespawnMarker。
+        // 丝之歌复活时要读这两个字段（HeroController.Respawn、GameManager.EnterHero），前作的场景数据里没有，是 null，补上空的。
+        foreach (RespawnMarker marker in roots.SelectMany(r => r.GetComponentsInChildren<RespawnMarker>(true))
+            .Where(m => m.name == BenchMarker(scene.name) || m.name == ArriveMarker))
+        {
+            marker.customFadeDuration ??= new TeamCherry.SharedUtils.OverrideFloat();
+            marker.overrideMapZone ??= new OverrideMapZone();
+            // 这次读档就是在这张长椅上醒来：盯一下起身（BenchWakeWatch）。
+            if (mode?.State == LoomState.Off && GodhomeSave.IsGodhome(gm) && gm.RespawningHero
+                && gm.playerData.respawnType == 1 && gm.playerData.respawnScene == scene.name
+                && marker.name == gm.playerData.respawnMarkerName && marker.name == BenchMarker(scene.name))
+            {
+                PlayMakerFSM? bench = marker.GetComponents<PlayMakerFSM>().FirstOrDefault(pm => pm.FsmName == "Bench Control");
+                if (bench != null)
+                {
+                    mode.StartCoroutine(BenchWakeWatch(bench, mode, gm.playerData));
+                }
+            }
+        }
+        if (scene.name == Roof)
+        {
+            Hk1RoofPlatform.Prepare(roots);
+        }
         // 前作的“离开神居”（前厅左边的梦境出口）：织忆圣所没有出口。
         foreach (GameObject r in roots.Where(r => r.name == "Dream Exit Warp"))
         {
@@ -294,6 +326,54 @@ internal static class Hk1Lobby
         else
         {
             Hk1Doors.Prepare(scene);
+        }
+    }
+
+    /// <summary>
+    /// 读档在前作长椅上醒来以后盯着起身（0.10.8，PR #2）。前作的 Bench Control 是从“醒来”那条路进的，丝之歌里有的状态等的事件
+    /// 可能不来，人坐在椅子上按方向、按跳都起不来。只在这种时候接手：同一个状态里停了 6 秒以上，玩家按了跳或左右，
+    /// 下一帧还没动，就把 FSM 设到 Get Off（前作自己的起身流程），记一条警告。
+    /// 只看读档落脚的这一次：人起来了（atBench 为假，或者 FSM 到了 Get Off / Idle Pause）就结束，以后自己坐下、起身都走椅子原来的流程。
+    /// 转场、暂停、物品栏、我们的界面、死亡期间不计时。
+    /// </summary>
+    private static IEnumerator BenchWakeWatch(PlayMakerFSM bench, ModeController mode, PlayerData pd)
+    {
+        float elapsed = 0f;
+        bool requested = false;
+        string? lastState = null;
+        while (bench != null && Active && mode.State is LoomState.Off or LoomState.Lobby && ReferenceEquals(PlayerData.instance, pd))
+        {
+            yield return null;
+            GameManager gm = GameManager.UnsafeInstance;
+            HeroController hero = HeroController.SilentInstance;
+            if (bench == null || gm == null || hero == null || mode.State != LoomState.Lobby || !ReferenceEquals(gm.playerData, pd)
+                || gm.GameState != GlobalEnums.GameState.PLAYING || gm.IsInSceneTransition || gm.IsGamePaused()
+                || pd.isInventoryOpen || InteractionBlocked || hero.cState.dead || hero.cState.hazardRespawning)
+            {
+                requested = false;
+                continue;
+            }
+            if (!pd.atBench || bench.ActiveStateName is "Get Off" or "Idle Pause")
+            {
+                yield break;
+            }
+            string state = bench.ActiveStateName;
+            if (state != lastState)
+            {
+                elapsed = 0f;
+                requested = false;
+                lastState = state;
+            }
+            // 等输入的下一帧再判定，只有六秒未推进、玩家要求起身且原生动作没有响应时才接手。
+            if (requested && bench.Fsm.GetState("Get Off") != null)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 读档长椅起身超时 / bench wake timed out: {bench.name} [{state}]");
+                bench.SetState("Get Off");
+                yield break;
+            }
+            elapsed += Time.unscaledDeltaTime;
+            HeroActions? input = InputHandler.Instance != null ? InputHandler.Instance.inputActions : null;
+            requested = elapsed >= 6f && input != null && (input.Jump.WasPressed || input.Left.WasPressed || input.Right.WasPressed);
         }
     }
 
@@ -412,7 +492,10 @@ internal static class Hk1Lobby
     internal static void OnArrive(string scene)
     {
         GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居：到了 {scene}（到现在醒来时改过的 FSM / fsms fixed on awake so far: {awakeFixed}，按模板重建的 / template inits {Hk1TemplatePromptPatch.calls}，提示 / prompt prefab {(PromptPrefab() != null ? "ok" : "-")}）");
-        LogCameras(SceneManager.GetActiveScene());
+        if (GodhomeConfig.DebugMode.Value)
+        {
+            LogCameras(SceneManager.GetActiveScene());
+        }
         if (scene == Workshop)
         {
             Hk1Hall.OnArrive();
@@ -446,8 +529,10 @@ internal static class Hk1Lobby
         }
     }
 
+    private static bool saveGameLogged;
+
     /// <summary>
-    /// 前作 FSM 里丝之歌接不上的几处（3、4 见函数里的注释：回程门的淡入、长椅的护符提示）：
+    /// 前作 FSM 里丝之歌接不上的几处（3、4、5 见函数里的注释：回程门的淡入、长椅的护符提示、长椅以外的无参 SaveGame）：
     /// 1. 交互 FSM（npc_control、inspect_region）在“Can Talk?”里调 HeroController.CanTalk，丝之歌没有这个方法
     ///    （反编译 HeroController.cs 核实）。换成丝之歌的 CanInteract（我们的界面开着时也不行）。
     /// 2. ShowPromptMarker 生成前作的上键提示（Arrow Prompt New），丝之歌的 PromptMarker 要的 NestedFadeGroup 它没有，
@@ -489,10 +574,38 @@ internal static class Hk1Lobby
             {
                 continue;
             }
+            // 只有这次回程经过的门才进入这两个状态；后面的 Gotten Up 会重新打开本尊雕像的 Inspect。
+            if (pm.gameObject.scene.name == Workshop && pm.FsmName == "Return from boss"
+                && st.Name is "Transition In" or "Get Up Wait" && !acts.Any(a => a is Hk1StatueReturnReady))
+            {
+                string next = st.Name == "Transition In" ? "DREAM WAKE" : "FINISHED";
+                acts = acts.Concat(new[] { new Hk1StatueReturnReady { EventName = next } }).ToArray();
+                changed = true;
+            }
             for (int i = 0; i < acts.Length; i++)
             {
                 FsmStateAction a = acts[i];
-                if (a is ShowPromptMarker spm && (spm.prefab?.Value == null || NeedsOurPrompt(spm.prefab.Value)))
+                if (pm.FsmName == "Bench Control" && st.Name == "Save Game"
+                    && a is HutongGames.PlayMaker.Actions.SendMessage save && save.functionCall?.FunctionName == "SaveGame")
+                {
+                    acts[i] = new Hk1SaveBench();
+                    changed = true;
+                }
+                else if (a is HutongGames.PlayMaker.Actions.SendMessage native && native.Enabled && native.functionCall?.FunctionName == "SaveGame")
+                {
+                    // 5. 长椅以外前作别处发的无参 SaveGame（0.10.6 起每次从万神殿回到门前，日志里都有一条
+                    //    “Failed to call function SaveGame”）：丝之歌的 SaveGame 要参数，本来就调不成；回大厅的存档由
+                    //    ModeController 自己存（日志“存档 / save (lobby / 大厅)”）。停用它，只为日志里不再报错。
+                    native.Enabled = false;
+                    if (!saveGameLogged)
+                    {
+                        // 前厅五扇门各有一个，每次加载都改：只记第一次（之后的算在“改过的 FSM”个数里）。
+                        saveGameLogged = true;
+                        GodhomePlugin.Log.LogInfo($"[Godhome] 前作 FSM 的无参 SaveGame 已停用 / hk1 fsm SaveGame message disabled: {pm.name}/{pm.FsmName} [{st.Name}]");
+                    }
+                    changed = true;
+                }
+                else if (a is ShowPromptMarker spm && (spm.prefab?.Value == null || NeedsOurPrompt(spm.prefab.Value)))
                 {
                     acts[i] = new Hk1ShowPrompt { Label = spm.labelName, SpawnPoint = spm.spawnPoint, Store = spm.storeObject };
                     changed = true;
@@ -594,6 +707,32 @@ internal static class Hk1Lobby
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 记镜头出错 / camera log failed: {e.Message}");
         }
+    }
+}
+
+/// <summary>
+/// [Godhome] 从雕像的战斗回到手办屋（0.10.8，PR #2）。前作雕像回程门的“Return from boss”FSM 在 Transition In 等转场特效发
+/// DREAM WAKE、在 Get Up Wait 等起身动画的 FINISHED，丝之歌里这两个事件可能不来，FSM 停在半路，后面的 Gotten Up
+/// （重新打开雕像的交互 Inspect）走不到。FixFsm 在这两个状态的最后各加一个这个动作：等丝之歌把操作交还给玩家
+/// （不在转场、能交互、我们的界面没开着），替它发那个事件（EventName）。
+/// 事件自己来了的话状态已经走了，这个动作不会再跑。再不行还有 Hk1Hall.WatchReturn 兜底。
+/// </summary>
+internal sealed class Hk1StatueReturnReady : FsmStateAction
+{
+    public string EventName = "";
+
+    public override void OnUpdate()
+    {
+        GameManager gm = GameManager.UnsafeInstance;
+        HeroController hero = HeroController.SilentInstance;
+        if (ModeController.Instance?.State != LoomState.Lobby || gm == null || !GodhomeSave.IsGodhome(gm) || gm.IsInSceneTransition
+            || gm.GameState != GlobalEnums.GameState.PLAYING || Hk1Lobby.InteractionBlocked
+            || hero == null || !hero.acceptingInput || hero.controlReqlinquished || !hero.CanInteract())
+        {
+            return;
+        }
+        Finish();
+        Fsm.Event(FsmEvent.GetFsmEvent(EventName));
     }
 }
 

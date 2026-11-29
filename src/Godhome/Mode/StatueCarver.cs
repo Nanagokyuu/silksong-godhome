@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -16,7 +18,7 @@ namespace Godhome;
 ///   按精灵自己的网格三角形把像素画出来（不管图集怎么打包、旋转都对）。
 /// - 雕刻：颜色压成一种石料；原画的细黑线当刻痕，大块黑色当深色石料；透明度模糊出体积，按左上方的光打出浮雕明暗；
 ///   边缘压暗、迎光的外缘一道亮边；石头颗粒。
-/// - 结果是我们自己生成的贴图和精灵（不改游戏的任何东西），按立绘缓存，回标题时销毁。
+/// - 生成的像素和摆放参数写入本地缓存，回标题时只释放 Unity 贴图、精灵。
 /// </summary>
 internal static class StatueCarver
 {
@@ -78,19 +80,48 @@ internal static class StatueCarver
     /// <summary>这次搭建雕了几尊、失败几尊、几轮、用时（日志、巡视用）。</summary>
     internal static string Note { get; private set; } = "";
 
-    private static int sessOk, sessFailed, sessRounds;
+    private static int sessOk, sessFailed, sessRounds, sessLoaded;
     private static float sessStart;
+
+    /// <summary>这次搭建用的磁盘缓存目录（StatueDiskCache；定不下来是 null，这次不读不写磁盘，照样现雕）。</summary>
+    private static string? diskDirectory;
+
+    /// <summary>正在后台写磁盘的那一张（最多一张：下一张要雕之前等它写完，后台不积压像素）。</summary>
+    private static Task? diskWrite;
+
+    /// <summary>
+    /// 这份插件 DLL 的标识（模块的 MVID：每次编译出来都不一样，同一个 DLL 永远一样）。磁盘缓存按它分目录。
+    /// PR #2 原来按版本号（GodhomePlugin.Version）分：同一个版本号下改了雕刻代码，读到的还是旧石像，要手动删缓存
+    /// （审查 PR #2 时指出）。按 DLL 分就不会：玩家装的每个版本各一份，开发时每次编译一份（旧的由 StatueDiskCache 清）。
+    /// </summary>
+    private static readonly string BuildStamp = typeof(StatueCarver).Module.ModuleVersionId.ToString("N");
 
     /// <summary>一次搭建开始雕（可能分几轮调 CarveAll）。</summary>
     internal static void BeginSession()
     {
-        sessOk = sessFailed = sessRounds = 0;
+        sessOk = sessFailed = sessRounds = sessLoaded = 0;
         sessStart = Time.realtimeSinceStartup;
+        if (cacheDark != Dark)
+        {
+            ReleaseAll();
+        }
+        cacheDark = Dark;
+        try
+        {
+            // 雕出来的像素取决于：我们的雕刻代码（BuildStamp）、游戏的资源（buildGUID、版本）、色彩空间、哪种石头（cacheDark）。
+            diskDirectory = StatueDiskCache.DirectoryFor(BepInEx.Paths.CachePath,
+                GodhomePlugin.Version + "+" + BuildStamp + "/" + Application.buildGUID + "/" + Application.version + "/" + QualitySettings.activeColorSpace, cacheDark);
+        }
+        catch (Exception e)
+        {
+            diskDirectory = null;
+            StatueDiskCache.Warn(e);
+        }
     }
 
     internal static void EndSession()
     {
-        Note = $"石像 / statues carved: {sessOk}，失败 / failed {sessFailed}，{sessRounds} 轮 / round(s)，{Time.realtimeSinceStartup - sessStart:0.00}s，缓存共 / cached {cache.Count}";
+        Note = $"石像 / statues carved: {sessOk}，磁盘读取 / disk hits {sessLoaded}，失败 / failed {sessFailed}，{sessRounds} 轮 / round(s)，{Time.realtimeSinceStartup - sessStart:0.00}s，缓存共 / cached {cache.Count}";
         GodhomePlugin.Log.LogInfo($"[Godhome] {Note}");
     }
 
@@ -103,22 +134,75 @@ internal static class StatueCarver
     internal static Sprite? Get(string? key) => key != null && cacheDark == Dark && cache.TryGetValue(key, out Sprite? s) ? s : null;
 
     /// <summary>
+    /// 从磁盘缓存读回这些键的石像（0.10.8，PR #2：雕一次要几秒，重启游戏以后不用重雕）。读文件、校验在后台线程
+    /// （StatueDiskCache.Read，只碰字节），贴图和精灵在主线程建；一批 8 张，一帧里建贴图最多花 4 毫秒。
+    /// 每读回一张调一次 restored（手办屋马上换上）。读不到、校验不过的不算错，调用方接着现雕。
+    /// </summary>
+    internal static IEnumerator Restore(string[] keys, Func<bool> alive, Action<string> restored)
+    {
+        string? dir = diskDirectory;
+        if (keys.Length == 0 || dir == null)
+        {
+            yield break;
+        }
+        // 一屋有近五十种形态，分批读回以限制尚未上传到显卡的像素占用。
+        const int batchSize = 8;
+        for (int i = 0; i < keys.Length && alive(); i += batchSize)
+        {
+            var batch = new ArraySegment<string>(keys, i, Math.Min(batchSize, keys.Length - i));
+            var read = Task.Run(() => StatueDiskCache.Read(dir, batch));
+            while (!read.IsCompleted && alive())
+            {
+                yield return null;
+            }
+            if (!alive())
+            {
+                yield break;
+            }
+            if (read.IsFaulted)
+            {
+                StatueDiskCache.Warn(read.Exception!.GetBaseException());
+                yield break;
+            }
+            float frameStart = Time.realtimeSinceStartup;
+            foreach (var pair in read.Result)
+            {
+                if (!alive())
+                {
+                    yield break;
+                }
+                try
+                {
+                    if (Get(pair.Key) == null)
+                    {
+                        cache[pair.Key] = CreateSprite(pair.Key, pair.Value);
+                        sessLoaded++;
+                    }
+                }
+                catch (Exception e)
+                {
+                    StatueDiskCache.Warn(e);
+                }
+                if (Get(pair.Key) != null)
+                {
+                    restored(pair.Key);
+                }
+                if (Time.realtimeSinceStartup - frameStart >= 0.004f)
+                {
+                    yield return null;
+                    frameStart = Time.realtimeSinceStartup;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// 把这些画都雕好（已经雕好的跳过）。同一页贴图只拷一次；每雕几尊让一帧。alive 返回 false 就停。
     /// 只缓存雕成的：没雕成的这次由调用方换下一个候选，下次搭建还会再试（Codex 审查 v0.6.3 #3/#4）。
     /// </summary>
-    internal static IEnumerator CarveAll(IEnumerable<Source> sources, Func<bool> alive)
+    internal static IEnumerator CarveAll(IEnumerable<Source> sources, Func<bool> alive, Action<string>? onCarved)
     {
         float t0 = Time.realtimeSinceStartup;
-        // 缓存是另一种石头雕的（前作神居中途用不了，退回圣所）：作废重雕，不拿暗石头的放进圣所（Codex 审查）。
-        if (cacheDark != Dark)
-        {
-            if (cache.Count > 0)
-            {
-                GodhomePlugin.Log.LogInfo($"[Godhome] 石头换了，石像重雕 / statue stone changed (dark={Dark}), re-carving");
-                ReleaseAll();
-            }
-            cacheDark = Dark;
-        }
         var todo = new List<Source>();
         foreach (Source s in sources)
         {
@@ -136,17 +220,23 @@ internal static class StatueCarver
         int ok = 0, failed = 0;
         RenderTexture? rt = null;
         Texture? page = null;
-        RenderTexture? prev = RenderTexture.active;
         try
         {
             float frameStart = Time.realtimeSinceStartup;
+            float frameBudget = onCarved != null ? 0.004f : 0.012f;
             foreach (Source src in todo)
             {
+                // 慢盘上让协程等上一张写完；主线程继续跑，后台最多持有一张待写的像素。
+                while (diskWrite is { IsCompleted: false } && alive())
+                {
+                    yield return null;
+                }
                 if (!alive())
                 {
                     break;
                 }
                 Sprite? carved = null;
+                RenderTexture? prev = RenderTexture.active;
                 try
                 {
                     Texture tex = src.Texture;
@@ -155,7 +245,6 @@ internal static class StatueCarver
                         // 换页：先还旧的并清空引用，新的分配、拷好以后才算数（Codex 审查 v0.6.3 低 #1）。
                         if (rt != null)
                         {
-                            RenderTexture.active = prev;
                             RenderTexture.ReleaseTemporary(rt);
                             rt = null;
                             page = null;
@@ -171,19 +260,22 @@ internal static class StatueCarver
                 {
                     GodhomePlugin.Log.LogWarning($"[Godhome] 雕石像失败 / statue carving failed for {src.Key}: {e.Message}");
                 }
+                finally
+                {
+                    RenderTexture.active = prev;
+                }
                 if (carved != null)
                 {
                     cache[src.Key] = carved;
+                    onCarved?.Invoke(src.Key);
                     ok++;
                 }
                 else
                 {
                     failed++;
                 }
-                // 一帧最多花 12 毫秒（黑幕挡着，但别让游戏卡住）。
-                if (Time.realtimeSinceStartup - frameStart > 0.012f)
+                if (Time.realtimeSinceStartup - frameStart >= frameBudget)
                 {
-                    RenderTexture.active = prev;
                     yield return null;
                     frameStart = Time.realtimeSinceStartup;
                 }
@@ -191,7 +283,6 @@ internal static class StatueCarver
         }
         finally
         {
-            RenderTexture.active = prev;
             if (rt != null)
             {
                 RenderTexture.ReleaseTemporary(rt);
@@ -327,26 +418,51 @@ internal static class StatueCarver
         {
             return Carve(src, rt, Mathf.Min(4f, MinPixels / (float)Mathf.Max(1, solidLong)));
         }
-        var outPx = new Color32[tw * th];
+        var rgba = new byte[tw * th * 4];
         for (int y = 0; y < th; y++)
         {
-            Array.Copy(full, (y + y0) * w + x0, outPx, y * tw, tw);
+            MemoryMarshal.AsBytes(full.AsSpan((y + y0) * w + x0, tw)).CopyTo(rgba.AsSpan(y * tw * 4));
         }
-        var tex = new Texture2D(tw, th, TextureFormat.RGBA32, false, false)
+        // 轴心放在原精灵的原点上（和原立绘的世界位置一致）；摆放代码按包围盒算，不依赖它。
+        float ox = Pad - b.min.x * ppu - x0, oy = Pad - b.min.y * ppu - y0;
+        var image = new StatuePixels(tw, th, ox / tw, oy / th, ppu, rgba);
+        Sprite sprite = CreateSprite(src.Key, image);
+        if (diskDirectory is string dir)
         {
-            name = "Godhome Statue " + src.Key,
+            string key = src.Key;
+            diskWrite = Task.Run(() => StatueDiskCache.Write(dir, key, image));
+        }
+        return sprite;
+    }
+
+    /// <summary>
+    /// 像素和摆放参数 → 贴图和精灵（现雕的、从磁盘读回的都走这里，两条路出来的石像一样）。
+    /// 贴图记进 made，回标题时销毁；建精灵出错时贴图当场销毁，不留下没人管的贴图。
+    /// </summary>
+    private static Sprite CreateSprite(string key, StatuePixels image)
+    {
+        var tex = new Texture2D(image.Width, image.Height, TextureFormat.RGBA32, false, false)
+        {
+            name = "Godhome Statue " + key,
             filterMode = FilterMode.Bilinear,
             wrapMode = TextureWrapMode.Clamp,
             hideFlags = HideFlags.DontSave,
         };
-        tex.SetPixels32(outPx);
-        tex.Apply(false, true);
-        made.Add(tex);
-        // 轴心放在原精灵的原点上（和原立绘的世界位置一致）；摆放代码按包围盒算，不依赖它。
-        float ox = Pad - b.min.x * ppu - x0, oy = Pad - b.min.y * ppu - y0;
-        Sprite sp = Sprite.Create(tex, new Rect(0, 0, tw, th), new Vector2(ox / tw, oy / th), ppu, 0, SpriteMeshType.FullRect);
-        sp.name = "Statue " + src.Key;
-        return sp;
+        try
+        {
+            tex.LoadRawTextureData(image.Rgba);
+            tex.Apply(false, true);
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, image.Width, image.Height),
+                new Vector2(image.PivotX, image.PivotY), image.Ppu, 0, SpriteMeshType.FullRect);
+            sp.name = "Statue " + key;
+            made.Add(tex);
+            return sp;
+        }
+        catch
+        {
+            Object.Destroy(tex);
+            throw;
+        }
     }
 
     /// <summary>

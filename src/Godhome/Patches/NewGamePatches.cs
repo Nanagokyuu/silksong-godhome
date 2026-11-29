@@ -1,3 +1,4 @@
+using System;
 using GlobalEnums;
 using HarmonyLib;
 using TeamCherry.Localization;
@@ -176,6 +177,44 @@ internal static class GodhomeLoadPatch
         catch (System.Exception e)
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 读档时写满配出错 / applying the kit on load failed: {e.Message}");
+        }
+    }
+}
+
+/// <summary>
+/// 存档列表里神居存档的那张卡（0.10.8，PR #2）：地点写“织忆圣所”（MODE_NAME），背景用织巢祭坛那张（MapZone.WEAVER_SHRINE），
+/// 黑线覆盖层关掉。原版按存档里的地图区画，神居存档的满配数据会让它显示成第三幕的黑线样子，地点也不对。
+/// 只认 SaveStats.BossRushMode 的存档；空槽和普通存档原样交给游戏画。出错只记警告，不影响存档列表。
+/// </summary>
+[HarmonyPatch(typeof(UnityEngine.UI.SaveSlotButton), "PresentSaveSlot")]
+internal static class GodhomeSaveCardPatch
+{
+    private static void Postfix(SaveStats __0, UnityEngine.UI.Text ___locationText, UnityEngine.UI.Image ___background,
+        SaveSlotBackgrounds ___saveSlots, UnityEngine.GameObject ___blackThreadOverlay)
+    {
+        if (__0 == null || __0.IsBlank || !__0.BossRushMode)
+        {
+            return;
+        }
+        try
+        {
+            if (___locationText != null)
+            {
+                ___locationText.text = L.Get("MODE_NAME");
+            }
+            if (___saveSlots != null && ___background != null
+                && ___saveSlots.GetBackground(MapZone.WEAVER_SHRINE)?.BackgroundImage is { } art && art != null)
+            {
+                ___background.sprite = art;
+                if (___blackThreadOverlay != null)
+                {
+                    ___blackThreadOverlay.SetActive(false);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 神居存档卡显示失败 / could not present godhome save card: {e.Message}");
         }
     }
 }

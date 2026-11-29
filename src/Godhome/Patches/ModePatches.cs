@@ -81,6 +81,32 @@ internal static class FinishedEnteringScenePatch
 }
 
 /// <summary>
+/// 从神居的入场门进战场：清掉上一场带过来的移动状态，再交还输入（0.10.8，PR #2）。
+/// 入场门是站着进来的；上一场是冲刺、下砸着离场的话，HeroController.FinishedEnteringScene 会等那个动作“做完”才交还操作，
+/// 人落地以后有一段动不了。只认 ToFight 状态下从 Arena.Door 进来的这一次，别的进场不碰。
+/// enterWithoutInput 只在没有别人收着操作（演出、输入锁）时才清：Boss 的开场演出自己会交还。
+/// </summary>
+[HarmonyPatch(typeof(HeroController), "FinishedEnteringScene")]
+internal static class ArenaEntryMotionPatch
+{
+    private static void Prefix(HeroController __instance)
+    {
+        if (ModeController.Instance?.State != LoomState.ToFight || Arena.Door == null
+            || __instance.sceneEntryGate != Arena.Door || !GodhomeSave.IsGodhome(GameManager.UnsafeInstance))
+        {
+            return;
+        }
+        // 战场入口是站立入场。若上一场冲刺或下砸过门，原版会等动作结束才交还操作，故在这里清掉跨场移动状态。
+        __instance.ResetSceneExitedStates();
+        if (__instance.enterWithoutInput && !__instance.controlReqlinquished && __instance.HasAnimationControl
+            && !__instance.IsInputBlocked() && !__instance.cState.isInCutsceneMovement)
+        {
+            __instance.EnterWithoutInput(false);
+        }
+    }
+}
+
+/// <summary>
 /// 模板 FSM 第一次激活时 Awake 按模板新建一份 Fsm（PlayMakerFSM.InitTemplate），加载时打的补丁、插的结束动作会丢；
 /// 醒来后让场地重打一次（Arena.OnFsmAwake 只认这一场加载时改过的模板 FSM，别的直接返回）。
 /// </summary>
@@ -91,6 +117,7 @@ internal static class FsmAwakePatch
     {
         Arena.OnFsmAwake(__instance);
         Hk1Lobby.OnFsmAwake(__instance);
+        PantheonRestBench.Configure(__instance);
     }
 }
 

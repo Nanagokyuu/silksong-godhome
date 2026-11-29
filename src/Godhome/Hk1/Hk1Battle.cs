@@ -36,7 +36,10 @@ internal static class Hk1Battle
     /// <summary>揭开以后特效最多留多久（前作的揭开约一秒）。</summary>
     private const float InLifetime = 5f;
 
-    /// <summary>盖住以后一直没等到揭开（人没进来、进错场景）：最多盖多久。</summary>
+    /// <summary>
+    /// 盖住以后一直没等到揭开（人没进来、进错场景）：最多盖多久。
+    /// 这个文件里的等待都用 ModeController.SteadyDelta 累加：时钟一帧跳一大截时不算走完（见 ModeController.ClockJumpCap）。
+    /// </summary>
     private const float CoverLifetime = 15f;
 
     /// <summary>出去：读不到特效自己的时长时，最多等多久 GG TRANSITION END。</summary>
@@ -66,6 +69,18 @@ internal static class Hk1Battle
     private static Scene coverScene;
 
     private static Runner? runner;
+
+    /// <summary>前作连战换场的铃声（转场特效 Out 状态里 PlayAudioEvent 放的那段音频的名字）。见 PlayRoomChime。</summary>
+    private const string RoomChime = "gg_room_transition";
+
+    /// <summary>铃声的音频（第一次放时从转场特效的动作里记下，或者从已加载的音频里按名字找）。</summary>
+    private static AudioClip? roomClip;
+
+    /// <summary>放铃声的音源，挂在跨场景的宿主（Runner）上。</summary>
+    private static AudioSource? roomSource;
+
+    /// <summary>已经放过铃声的场景（场景句柄）：同一场只放一次。Clear 时清掉。</summary>
+    private static int? lastChimeScene;
 
     /// <summary>能放：在用前作神居，预制体已经取到。</summary>
     internal static bool Usable
@@ -210,7 +225,7 @@ internal static class Hk1Battle
         float t = 0f;
         while (go != null && go == cover && t < CoverLifetime)
         {
-            t += Time.unscaledDeltaTime;
+            t += ModeController.SteadyDelta;
             yield return null;
         }
         if (go != null && go == cover)
@@ -279,7 +294,7 @@ internal static class Hk1Battle
         float t = 0f;
         while (go != null && t < InLifetime && !Finished(go))
         {
-            t += Time.unscaledDeltaTime;
+            t += ModeController.SteadyDelta;
             yield return null;
         }
         // 放完了就照前作留在场景里（跟着场景卸载，动画的尾巴放完）；到时间还没放完才强行撤掉（看门狗）。
@@ -400,7 +415,7 @@ internal static class Hk1Battle
                 GameManager gm = GameManager.UnsafeInstance;
                 if (gm == null || !gm.IsGamePaused())
                 {
-                    t += Time.unscaledDeltaTime;
+                    t += ModeController.SteadyDelta;
                 }
                 yield return null;
             }
@@ -577,7 +592,7 @@ internal static class Hk1Battle
             GameManager gm = GameManager.UnsafeInstance;
             if (gm == null || !gm.IsGamePaused())
             {
-                t += Time.unscaledDeltaTime;
+                t += ModeController.SteadyDelta;
             }
             yield return null;
         }
@@ -605,6 +620,16 @@ internal static class Hk1Battle
     /// <summary>照前作 EventRegister.SendEvent 发事件，只发给这个特效：它自己订了这个事件的 EventRegister 收；一个都没有就直接发给它的 FSM。</summary>
     private static void Send(GameObject go, string ev)
     {
+        if (ev == EvOut)
+        {
+            // 只换当前转场实例的房间提示音，最终战和雕像回程各自保留原来的声音动作。
+            PlayAudioEvent? cue = MainOf(go)?.Fsm.GetState("Out")?.Actions.OfType<PlayAudioEvent>()
+                .FirstOrDefault(a => a.audioClip?.Value is AudioClip clip && clip.name == RoomChime);
+            if (cue != null && PlayRoomChime(go.scene, cue))
+            {
+                cue.Enabled = false;
+            }
+        }
         int byRegister = 0;
         foreach (EventRegister er in go.GetComponentsInChildren<EventRegister>(true))
         {
@@ -631,6 +656,65 @@ internal static class Hk1Battle
     {
         Retire(go, "drop");
         go = null;
+    }
+
+    /// <summary>
+    /// 放一次连战换场的铃声（0.10.8，PR #2）。前作是转场特效的 Out 状态自己放的，音源在特效物体上，有两个问题：
+    /// 特效跟着旧场景卸掉，铃声放到一半就断；有的 Boss 倒下后是游戏自己发起转场（ModeController.FilterTransition 改道），
+    /// 不经过 Out，这一场就没有铃声。这里改由自己的音源放：音源挂在跨场景的宿主上，能放完；同一个场景只放一次。
+    /// 两处调：发 Out 事件前（Send，带着原来那个动作 cue，用它的音高、音量；放成了就把原动作停掉，不放两遍）、
+    /// 游戏自己转场被改道去下一场时（没有 cue，音高 1、音量 1）。返回放没放成（已经放过也算成）。
+    /// </summary>
+    internal static bool PlayRoomChime(Scene scene, PlayAudioEvent? cue = null)
+    {
+        try
+        {
+            if (!Usable)
+            {
+                return false;
+            }
+            if (lastChimeScene == scene.handle)
+            {
+                return true;
+            }
+            if (cue?.audioClip?.Value is AudioClip clip)
+            {
+                roomClip = clip;
+            }
+            if (roomClip == null)
+            {
+                // 即便 Boss 自己先发起转场、Out 状态还没跑过，已加载的转场预制体里也有这段音频。
+                roomClip = Resources.FindObjectsOfTypeAll<AudioClip>().FirstOrDefault(c => c != null && c.name == RoomChime);
+            }
+            if (roomClip == null)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable in {scene.name}: {RoomChime} was not loaded");
+                return false;
+            }
+            if (roomSource == null)
+            {
+                AudioSource prefab = GlobalSettings.Audio.Default2DAudioSourcePrefab;
+                if (prefab == null)
+                {
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable in {scene.name}: no 2D audio source prefab");
+                    return false;
+                }
+                roomSource = Run().gameObject.AddComponent<AudioSource>();
+                roomSource.playOnAwake = false;
+                roomSource.spatialBlend = 0f;
+                roomSource.outputAudioMixerGroup = prefab.outputAudioMixerGroup;
+            }
+            roomSource.pitch = cue == null ? 1f : UnityEngine.Random.Range(cue.pitchMin.Value, cue.pitchMax.Value);
+            roomSource.PlayOneShot(roomClip, cue?.volume.Value ?? 1f);
+            lastChimeScene = scene.handle;
+            GodhomePlugin.Log.LogInfo($"[Godhome] 播放转场铃声 / room chime: {scene.name} / {roomClip.name}");
+            return true;
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable: {e.GetBaseException().Message}");
+            return false;
+        }
     }
 
     /// <summary>调试开着：第一次放的时候把特效的层级、FSM 写到 BepInEx\Godhome\hk1-battle-transitions.txt（调时间、核对事件用）。</summary>
@@ -735,6 +819,7 @@ internal static class Hk1Battle
     internal static void Clear()
     {
         Drop(ref cover);
+        lastChimeScene = null;
     }
 
     private static Runner Run()

@@ -9,6 +9,16 @@ public sealed class GodhomeSaveData
 {
     public int Version { get; set; } = 1;
 
+    /// <summary>
+    /// 前作神居里上次坐过的大厅长椅在哪个房间（GG_Atrium / GG_Workshop / GG_Atrium_Roof；没坐过是 null）。
+    /// 读档时直接落在这张长椅上（ModeController.FilterTransition）。记在这里、不写进游戏存档：
+    /// 存档里的复活点始终是本作的场景，没有前作或插件时读档照样能进（SaveSanitizePatch；0.10.8，PR #2）。
+    /// </summary>
+    public string? HubBenchScene { get; set; }
+
+    /// <summary>前作神居屋顶的拉杆敲过了（藤蔓平台已经放下来，Hk1RoofPlatform；0.10.8，PR #2）。</summary>
+    public bool RoofShortcutOpened { get; set; }
+
     /// <summary>Boss id → 记录。</summary>
     public Dictionary<string, BossRecord> Bosses { get; set; } = new();
 

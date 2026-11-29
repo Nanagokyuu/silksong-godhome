@@ -39,12 +39,20 @@ internal sealed class PantheonDef
     public bool RestAfter(int index) => Rests.Contains(index + 1) && index + 1 < Bosses.Count;
 }
 
-/// <summary>束缚的参数（照前作 BossSequence 的 nailDamage / lowerNailDamagePercentage / maxHealth；丝上限是丝之歌的灵魂束缚）。</summary>
+/// <summary>
+/// 束缚的参数（pantheons.json 的 bindings）。面具、丝上限照前作 BossSequence 的 maxHealth（丝上限是丝之歌的灵魂束缚）。
+/// 织针束缚到 0.10.7 是照前作的 nailDamage / lowerNailDamagePercentage（伤害封顶 13、不超过封顶的打八折）；
+/// 0.10.8（PR #2）改成限制织针的升级等级：伤害、敌人的受伤系数、靠织针算伤害的丝技都由游戏按这个等级自己算。
+/// </summary>
 internal sealed class BindingParams
 {
-    public int NeedleCap = 13;
-    public float NeedleLowerPercent = 0.8f;
+    /// <summary>织针束缚下织针最高几级（PlayerData.nailUpgrades，0–4；2 级的伤害是 13）。</summary>
+    public int NeedleMaxLevel = 2;
+
+    /// <summary>面具束缚下最多几格血。</summary>
     public int MaxMasks = 5;
+
+    /// <summary>灵丝束缚下丝轴最多几格。</summary>
     public int MaxSilk = 9;
 }
 
@@ -83,8 +91,7 @@ internal static class PantheonCatalog
         {
             Bindings = new BindingParams
             {
-                NeedleCap = Mathf.Clamp(Int(bj["needleCap"]) ?? 13, 1, 999),
-                NeedleLowerPercent = Mathf.Clamp(Float(bj["needleLowerPercent"]) ?? 0.8f, 0.05f, 1f),
+                NeedleMaxLevel = Mathf.Clamp(Int(bj["needleMaxLevel"]) ?? 2, 0, 4),
                 MaxMasks = Mathf.Clamp(Int(bj["maxMasks"]) ?? 5, 1, 20),
                 MaxSilk = Mathf.Clamp(Int(bj["maxSilk"]) ?? 9, 1, 99),
             };
@@ -151,20 +158,10 @@ internal static class PantheonCatalog
             }
         }
         All = list;
-        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿 / pantheons: {string.Join("，", list.Select(p => $"{p.Id} {p.Bosses.Count}"))}；束缚 / bindings: 织针封顶 {Bindings.NeedleCap}（以下 ×{Bindings.NeedleLowerPercent}），面具 {Bindings.MaxMasks}，丝 {Bindings.MaxSilk}；休息点 / rest {RestScene}@{RestMarker}");
+        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿 / pantheons: {string.Join("，", list.Select(p => $"{p.Id} {p.Bosses.Count}"))}；束缚 / bindings: 织针等级上限 {Bindings.NeedleMaxLevel}，面具 {Bindings.MaxMasks}，丝 {Bindings.MaxSilk}；休息点 / rest {RestScene}@{RestMarker}");
     }
 
     private static string? Str(JToken? o, string key) => o is JObject j && j[key] is JValue v && v.Type == JTokenType.String ? (string?)v : null;
 
     private static int? Int(JToken? t) => t is JValue v && (v.Type == JTokenType.Integer || v.Type == JTokenType.Float) ? (int)Math.Round(Convert.ToDouble(v.Value)) : null;
-
-    private static float? Float(JToken? t)
-    {
-        if (t is JValue v && (v.Type == JTokenType.Integer || v.Type == JTokenType.Float))
-        {
-            double d = Convert.ToDouble(v.Value);
-            return double.IsNaN(d) || double.IsInfinity(d) ? null : (float)d;
-        }
-        return null;
-    }
 }

@@ -2,6 +2,62 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.10.8 (2026-11-30)
+
+Pantheon routes, boss health and bindings reworked; arena, rest stop and Hall of Gods fixes. Based on a community contribution (PR #2 by TwilightLZH). Saves need no changes; earlier pantheon records carry over to the new routes.
+
+Pantheons:
+
+- **New routes.** Pantheons I–IV now have 12 / 12 / 11 / 10 fights with one rest stop each; Pantheon V has 45 fights and seven rest stops (after fights 6, 12, 18, 24, 30, 35 and 40). Cogwork Clapper joins Pantheons II and V. Pantheon V uses the harder variant where a boss has two (Moss Mother duo, Skull Tyrant invasion, Savage Beastfly rematch).
+- **Health adjusted for 14 fights** (statue fights too), with phase thresholds moved to match: Moss Mother 120 → 520, Bell Beast 150 → 540, Lace 250 → 600, Fourth Chorus 500 → 400, Widow 360 → 720, Phantom 650 → 520, Forebrothers 720 / 520 → 648 / 468, Crawfather 1300 → 1100, Garmond and Zaza 460 → 700, Cogwork Clapper 190 → 270 each, Palestag 480 → 600, Crust King Khann 1650 → 1500, Summoned Saviour 500 → 840, Moss Mother duo 350 → 280 each.
+- **Needle binding caps the needle's upgrade level at 2** for the run instead of capping damage at 13, so everything that scales with the needle follows.
+- **Silk binding also heals one mask less per Bind** (Bind 3 → 2, Multibinder 2 + 2 → 1 + 2, Beast and Witch crest heal caps one lower).
+- **Tool uses carry over between fights** and are refilled at rest stops, like health and silk.
+- **Rest stops:** health and tools are restored on arrival. Silk is kept from the last fight and comes back while you sit on the bench (Sylphsong). Rest benches never become the respawn point.
+- **Grand Mother Silk and Skarrsinger Karmelita start on their own** once you land; the challenge prompt is gone.
+- **Phantom ends when its health reaches zero,** without the final parry sequence.
+- **Input is held during long boss intros** (First Sinner, Grand Mother Silk, Lost Lace), so Hornet cannot wander into the intro.
+- **Arena fixes:** Fourth Chorus and the Savage Beastfly rematch keep you inside the fight area; Fourth Chorus's lava platforms no longer stay in the Beastfly rematch; Garmond and Zaza and Bell Eater start reliably; The Unravelled's hatch is closed on every entry; entry points moved for Lost Garmond, Pinstress, Bell Eater and Lost Lace.
+- **Hornet no longer stays frozen after entering an arena** while still moving from the previous fight (dashing or diving out).
+- **A pantheon run is no longer dropped as "scene change never finished"** when the game clock jumps after a stall (for example after switching windows during a load). The Godhome transition effect is no longer cut short by the same jump.
+
+Hall of Gods and hub (Hollow Knight Godhome):
+
+- **Loading a save puts you straight into the hub,** on the hub bench you last sat on.
+- **The roof shortcut works:** striking the roof lever drops the vine platform, and it stays down.
+- **Statues are laid out evenly** in two rows, each standing on its pedestal. Statues appear one by one as they are carved instead of behind a black screen, and are cached on disk, so later visits are instant.
+- **Single-form statues no longer show the red dream particles,** and no statue is hidden behind a foreground pillar.
+- **Returning from a statue fight** hands the statue back for inspection as soon as you have control.
+- **The Godhome save card** in the save list shows the Loom of Recollection name and background.
+- **The log no longer reports `Failed to call function SaveGame`** each time you return to a pantheon door.
+
+万神殿路线、Boss 血量和束缚调整；场地、休息点、手办屋修复。基于社区贡献（PR #2，TwilightLZH）。存档不用动，以前的万神殿纪录沿用到新路线。
+
+万神殿：
+
+- **新路线**：前四个万神殿改为 12 / 12 / 11 / 10 场，各有一个休息点；第五万神殿 45 场、七个休息点（第 6、12、18、24、30、35、40 场之后）。机枢击钹者加入第二、第五万神殿。有两个版本的 Boss，第五万神殿用更难的那个（双苔母、颅骨暴君入侵、远野再临的兽蝇）。
+- **14 场 Boss 调整血量**（雕像战也生效），阶段线一起调：苔藓之母 120 → 520，钟道兽 150 → 540，蕾丝 250 → 600，第四圣咏团 500 → 400，黑寡妇 360 → 720，幽影 650 → 520，监工兄弟 720 / 520 → 648 / 468，鸦虫教父 1300 → 1100，加蒙德 & 扎扎 460 → 700，机枢击钹者每只 190 → 270，苍白苜鹿 480 → 600，壳王卡汗 1650 → 1500，蒙召救主 500 → 840，双苔母每只 350 → 280。
+- **织针束缚改为连战期间织针最高 2 级**，不再是伤害封顶 13：跟着织针等级算的都一起降。
+- **灵丝束缚另外每次缚丝少回一格血**（普通缚丝 3 → 2，多重缚丝器 2 + 2 → 1 + 2，兽类、巫类纹章缚丝回血的上限各少一格）。
+- **工具的剩余次数跨场携带**，到休息点才补，和血、丝一样。
+- **休息点**：到场回血、补工具；丝带着上一场剩下的，坐上长椅后由风灵谣慢慢回。休息点的长椅不会变成复活点。
+- **崇高圣母灵丝、斯卡尔歌后卡梅莉塔落地后自动开打**，不用再按“挑战”。
+- **幽影血量归零就判胜**，不再打最后那段弹反。
+- **较长的 Boss 开场演出期间锁住输入**（原初罪者、崇高圣母灵丝、失心蕾丝），人不会在演出里乱跑。
+- **场地修复**：第四圣咏团、远野再临的兽蝇把人留在战斗范围里；兽蝇的场地里不再留着第四圣咏团的熔岩平台；加蒙德 & 扎扎、噬钟者稳定开战；失缚怨魂的门盖每次进场都是关着的；失心加蒙德、针姬、噬钟者、失心蕾丝的入场点调整。
+- **进场后不再有一段动不了**：上一场是冲刺、下砸着离场时会这样。
+- **不再误判“场景切换一直没完成”而作废连战**：游戏卡顿以后时钟一下子跳一大截（例如加载时切了窗口）会这样。前作的连战转场特效也不再因此被提前撤掉。
+
+手办屋和大厅（前作神居）：
+
+- **读档直接进大厅**，落在上次坐过的大厅长椅上。
+- **屋顶的捷径能用了**：敲屋顶的拉杆，藤蔓平台掉下来，以后一直放着。
+- **雕像等距排成两排**，都站在台座上。进手办屋不再黑屏等雕刻，石像一尊一尊出现；雕好的存在磁盘上，以后再进马上就有。
+- **单形态的雕像不再带梦境版的红色粒子**，也没有雕像被前景的石柱挡住。
+- **从雕像的战斗回来**，一拿回操作雕像就能再次交互。
+- **存档列表里神居存档的卡片**显示织忆圣所的名字和背景。
+- **每次回到万神殿门前，日志里不再报 `Failed to call function SaveGame`**。
+
 ## 0.10.7 (2026-11-27)
 
 Fixes and changes from player testing, update recommended. Saves need no changes.

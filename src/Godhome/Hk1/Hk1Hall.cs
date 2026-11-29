@@ -21,7 +21,9 @@ namespace Godhome;
 internal static class Hk1Hall
 {
     /// <summary>
-    /// 前作手办屋下层的雕像，从左到右（试验时从场景里读出来的位置）。Godhome_ 开头的是复制出来的（Extra）。
+    /// 下层的展位，从左到右（前作雕像的名字，去掉 GG_Statue_）。Godhome_ 开头的是照 Template 复制出来的
+    /// （0.10.6 实测清单：推杆只切同一个 Boss 的形态，拆开 7 对合并以后前作的 36 尊不够）。
+    /// 回程门、战斗记录、死亡复活点都按雕像名找，所以复制品沿用 0.10.7 的名字：名字里的数字是当时的 x 坐标，和现在的位置无关。
     /// （x 249.9 的 GG_Statue_Knight 只是摆设，没有 BossStatue，用不上。）
     /// </summary>
     private static readonly string[] Lower =
@@ -35,22 +37,25 @@ internal static class Hk1Hall
     private static readonly string[] Upper =
     {
         "Mage_Knight", "SoulMaster", "Defender", "Godhome_U65", "WatcherKnights", "NoEyes", "Marmu", "Xero", "Markoth", "Galien", "Gorb",
-        "ElderHu", "Nailmasters", "Godhome_U155", "Paintmaster", "Sly", "HollowKnight", "Grimm", "Godhome_U202",
+        "ElderHu", "Nailmasters", "Godhome_U155", "Paintmaster", "Sly", "HollowKnight", "Grimm", "Godhome_U202", "Zote", "Radiance",
     };
 
     /// <summary>
-    /// 复制出来的雕像（0.10.6 实测清单：推杆只切同一个 Boss 的形态，拆开 7 对合并以后前作的雕像不够）：名字、照哪尊复制、放在哪（x）。
-    /// 位置是 0.10.7 巡视量的地面（从两层地面上方往下打射线）和截图：下层灰色王子右边（x 205，平地 21–207）、装饰门柱右边（217.5，平地 213–222；
-    /// 门柱 208–212 高出一截）、装饰墙前面（226、234）；上层守卫骑士和守望骑士之间（65.2）、针师和画师之间（155.5）、格林右边（202）。
-    /// 高度按复制源的底座到地面的距离，地面照射线现找；找不到地面就不放、记警告。
+    /// 展位的排法（0.10.8，PR #2）：两层各一排，从 FirstX 起每隔 Spacing 一个，上层比下层高 FloorSeparation。
+    /// 前作手办屋（level470）的两层通道在 y = 5 和 35，平地都是 x 21–207（0.10.7 巡视量的）；两端避开楼梯缺口和场景的门。
+    /// 到 0.10.7 是前作雕像留在原位、另外复制 7 尊放在量过的空地上，间距不一；现在 43 尊（前作 36 尊 + 复制 7 尊）全部按这个网格排，
+    /// 前作的皮鬼、辐光雕像也从原来的角落挪进上层末尾。
     /// </summary>
-    private static readonly (string Name, string From, float X)[] Extra =
-    {
-        ("Godhome_L205", "Gruz", 205f), ("Godhome_L217", "Gruz", 217.5f), ("Godhome_L226", "Gruz", 226f), ("Godhome_L234", "Gruz", 234f),
-        ("Godhome_U65", "Gorb", 65.2f), ("Godhome_U155", "Gorb", 155.5f), ("Godhome_U202", "Gorb", 202f),
-    };
+    private const float FirstX = 28f;
+    private const float Spacing = 8.25f;
+    private const float FloorSeparation = 30f;
 
+    /// <summary>台座的图（每尊雕像 Base 下面）。统一用 Template 那尊的：前作有的雕像台座是重复的、拉伸过的，或者只有占位物。</summary>
+    private const string Plinth = "GG_statues_0001_plinth_02";
     private const string Prefix = "GG_Statue_";
+
+    /// <summary>排展位的基准雕像：位置（高度、深度）、复制品、台座都照它。</summary>
+    private const string Template = Prefix + "Gruz";
 
     /// <summary>一尊前作雕像现在的样子：放的是哪组 Boss、两个展示物体上各是哪个版本、现在露出来的是哪个。</summary>
     internal sealed class Slot
@@ -83,8 +88,8 @@ internal static class Hk1Hall
     private static readonly Dictionary<int, Slot> slots = new();
     private static int token;
 
-    /// <summary>正在雕石像（黑幕挡着）。</summary>
-    internal static bool Busy { get; private set; }
+    /// <summary>手办屋内仍有石像待雕；不影响移动和挑战。</summary>
+    internal static bool Carving { get; private set; }
 
     internal static string Note { get; private set; } = "";
 
@@ -175,7 +180,7 @@ internal static class Hk1Hall
     internal static void Forget()
     {
         slots.Clear();
-        Busy = false;
+        Carving = false;
         token++;
     }
 
@@ -209,13 +214,35 @@ internal static class Hk1Hall
     {
         Forget();
         Dictionary<string, StatueDef> map = Assignment();
-        AddExtra(scene);
         GameObject[] roots = scene.GetRootGameObjects();
         OpenHidden(roots);
+        // 同名的只认第一个（ToDictionary 遇到重名会抛异常，整间手办屋就不布置了）。
+        var stations = new Dictionary<string, BossStatue>(StringComparer.Ordinal);
+        foreach (BossStatue st in roots.SelectMany(r => r.GetComponentsInChildren<BossStatue>(true)))
+        {
+            if ((map.ContainsKey(st.name) || st.name == Template) && !stations.ContainsKey(st.name))
+            {
+                stations.Add(st.name, st);
+            }
+        }
+        // 展位的位置、复制的雕像、统一的台座都照这一尊（下层最左边的苔藓之母那尊，前作的 Gruz）。它不在就没法排：
+        // 记错误、不布置（雕像保持前作的样子，接不上本作的 Boss），不让异常从场景加载的回调里抛出去。
+        SpriteRenderer? plinth = stations.TryGetValue(Template, out BossStatue? template)
+            ? template.transform.Find("Base/" + Plinth)?.GetComponent<SpriteRenderer>() : null;
+        if (template == null || plinth == null || plinth.sprite == null)
+        {
+            Note = "前作手办屋 / hk1 hall: 找不到排展位用的雕像或台座 / layout template missing";
+            GodhomePlugin.Log.LogError($"[Godhome] 前作手办屋：找不到 {Template} 或它的台座 Base/{Plinth}，雕像没有布置 / hk1 hall: layout template statue or its plinth is missing; statues not set up");
+            return;
+        }
+        Vector3 origin = template.transform.position;
+        ArrangeRow(Lower, origin, template, stations);
+        ArrangeRow(Upper, origin + Vector3.up * FloorSeparation, template, stations);
+        ClearForeground(roots, stations.Values);
         GodhomeSaveData rec = GodhomePlugin.Instance.Records;
         int n = 0, levers = 0, art = 0;
         var noArt = new List<string>();
-        foreach (BossStatue st in roots.SelectMany(r => r.GetComponentsInChildren<BossStatue>(true)))
+        foreach (BossStatue st in stations.Values)
         {
             if (!map.TryGetValue(st.name, out StatueDef? def))
             {
@@ -243,15 +270,19 @@ internal static class Hk1Hall
             try
             {
                 WireStatue(slot, ref levers);
-                slot.MainArt = Dress(st.statueDisplay, "main");
-                slot.AltArt = Dress(st.statueDisplayAlt, "alt");
-                float maxW = WidthFor(st, roots);
-                foreach (SpriteRenderer? shown in new[] { slot.MainArt, slot.AltArt })
+                SpriteRenderer pedestal = StandardPlinth(st, plinth);
+                Bounds bounds = pedestal.sprite.bounds;
+                Vector3 top = pedestal.transform.TransformPoint(new Vector3(bounds.center.x, bounds.max.y, 0f));
+                top.z = pedestal.transform.position.z + 0.3f;
+                slot.MainArt = Dress(st.statueDisplay, pedestal, top);
+                if (def.Variants.Count > 1)
                 {
-                    if (shown != null && shown.GetComponent<Hk1StatueFit>() is Hk1StatueFit f)
-                    {
-                        f.MaxWidth = maxW;
-                    }
+                    slot.AltArt = Dress(st.statueDisplayAlt, pedestal, top, slot.MainArt != null ? slot.MainArt.sharedMaterial : null);
+                }
+                if (slot.MainArt == null || (def.Variants.Count > 1 && slot.AltArt == null))
+                {
+                    // 前作的雕像都有两个展示物体（Base/Statue、Base/StatueAlt）；真缺了就没地方挂石像，记下来（审查 PR #2：原来直接空引用）。
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 前作雕像 {st.name}（{def.Id}）缺展示物体，石像挂不上 / hk1 statue has no display object: main {(slot.MainArt != null ? "ok" : "-")}，alt {(slot.AltArt != null ? "ok" : "-")}");
                 }
                 if (Paint(slot))
                 {
@@ -269,85 +300,119 @@ internal static class Hk1Hall
         }
         Note = $"前作手办屋 / hk1 hall: 雕像 / statues {n}，拉杆 / levers {levers}，已有石像 / carved art {art}";
         GodhomePlugin.Log.LogInfo($"[Godhome] {Note}{(noArt.Count > 0 ? "；还要雕 / to carve: " + string.Join(", ", noArt) : "")}");
-        if (noArt.Count > 0)
+        // 上次可能在拉杆的第三个形态准备好之前就离开，进屋时要补齐。
+        Carving = noArt.Count > 0 || slots.Values.Any(s =>
+            s.Def.Variants.Any(v => Sanctum.CarvedStatue(v) == null));
+    }
+
+    /// <summary>
+    /// 把一排雕像摆到网格上（row 是这一排从左到右的雕像名，origin 给高度和深度）。Godhome_ 开头、场景里没有的，照 template 复制一尊：
+    /// 复制时 template 已经 Awake 过（回程门名字接过雕像名），复制品自己的 Awake 又接一次，改回 door_dreamReturnGG_ + 新名字
+    /// （回程、死后复活点都按这个名字找）。前作原有的雕像缺了只记警告，那个展位空着。
+    /// 每尊都从原来的父物体里拿出来、缩放改回 1、打开；镜头锁的高度前作在 Awake 里按当时的位置算，这里按新位置重算。
+    /// </summary>
+    private static void ArrangeRow(string[] row, Vector3 origin, BossStatue template, Dictionary<string, BossStatue> stations)
+    {
+        for (int i = 0; i < row.Length; i++)
         {
-            // 还有没雕的：黑幕挡着，到场后雕（雕好有缓存，下次进来就不用等）。
-            Busy = true;
-            LoomUI.Instance?.Cover(1f, () => Busy);
+            string name = Prefix + row[i];
+            var position = new Vector3(FirstX + i * Spacing, origin.y, origin.z);
+            if (!stations.TryGetValue(name, out BossStatue st))
+            {
+                if (!row[i].StartsWith("Godhome_", StringComparison.Ordinal))
+                {
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 手办屋缺少展位 / missing workshop station {name}");
+                    continue;
+                }
+                st = Object.Instantiate(template, position, Quaternion.identity);
+                if (st.gameObject.scene != template.gameObject.scene)
+                {
+                    SceneManager.MoveGameObjectToScene(st.gameObject, template.gameObject.scene);
+                }
+                st.name = name;
+                st.dreamReturnGate.name = Hk1Lobby.ReturnGatePrefix + name;
+                stations.Add(name, st);
+            }
+            // 前作的左特雕像挂在缩放过、受门禁控制的布景下；连同 Inspect、拉杆和回程门整座移出。
+            st.transform.SetParent(null, false);
+            st.transform.SetPositionAndRotation(position, Quaternion.identity);
+            st.transform.localScale = Vector3.one;
+            st.gameObject.SetActive(true);
+            if (st.cameraLock != null)
+            {
+                st.cameraLock.cameraYMin = st.cameraLock.cameraYMax = position.y + st.inspectCameraHeight;
+            }
         }
     }
 
     /// <summary>
-    /// 照前作的雕像复制几尊放到空地上（Extra）。复制时雕像已经 Awake 过（回程门名字接过雕像名），复制品自己的 Awake 又接一次：
-    /// 改回 door_dreamReturnGG_ + 新名字（ReturnTo、死后复活点都按这个名字找）。镜头锁的高度在 Awake 里按位置算，同一层不用改。
+    /// 展位重排以后，前景里的黑色剪影（前作摆在雕像之间的石柱 BG_pillar/GG_pillar_bg 和柱头）有两根正好落在展位正前面，
+    /// 把台座和石像下半截挡住（0.10.8 巡视截图：上层 x 52.75 和 168.25 两个展位）。
+    /// 只关这样的：不在雕像下面、明显在主角前面（z 小于 -1）、几乎纯黑的精灵，而且它的范围盖住了某个展位的正中
+    /// （展位 x 左右 1.2、台座到石像最高处）。夹在两个展位之间的石柱不动。
     /// </summary>
-    private static void AddExtra(Scene scene)
+    private static void ClearForeground(GameObject[] roots, IEnumerable<BossStatue> stations)
     {
-        var made = new List<string>();
-        foreach ((string name, string from, float x) in Extra)
+        List<Vector3> spots = stations.Where(s => s != null).Select(s => s.transform.position).ToList();
+        var hidden = new List<string>();
+        foreach (SpriteRenderer r in roots.SelectMany(x => x.GetComponentsInChildren<SpriteRenderer>(false)))
         {
-            GameObject? src = scene.GetRootGameObjects().FirstOrDefault(r => r.name == Prefix + from);
-            if (src == null || scene.GetRootGameObjects().Any(r => r.name == Prefix + name))
+            if (!r.enabled || r.sprite == null || r.transform.position.z > -1f || r.GetComponentInParent<BossStatue>() != null)
             {
-                if (src == null)
+                continue;
+            }
+            Color c = r.color;
+            if (c.a < 0.5f || Mathf.Max(c.r, Mathf.Max(c.g, c.b)) > 0.1f)
+            {
+                continue;
+            }
+            Bounds b = r.bounds;
+            if (spots.Any(p => b.min.x < p.x + 1.2f && b.max.x > p.x - 1.2f && b.min.y < p.y + StatueMaxHeight && b.max.y > p.y - 2f))
+            {
+                r.enabled = false;
+                hidden.Add($"{SceneTools.PathOf(r.transform)}({r.transform.position.x:0.0},{r.transform.position.y:0.0})");
+            }
+        }
+        if (hidden.Count > 0)
+        {
+            GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋：挡在展位正前面的前景关掉 {hidden.Count} 个 / hk1 hall: foreground silhouettes in front of stations hidden: {string.Join("，", hidden)}");
+        }
+    }
+
+    /// <summary>
+    /// 这尊雕像用统一的台座（照 template，Template 那尊的）。Template 自己直接用原来的；别的把原来的台座图藏起来，
+    /// 在 Base 下面放一个 template 的复制品（Godhome Plinth），奖牌（Plaque）的位置、大小也改成和 Template 一样。
+    /// 返回这尊用的台座渲染器（石像的底边对在它的顶面上）。
+    /// </summary>
+    private static SpriteRenderer StandardPlinth(BossStatue statue, SpriteRenderer template)
+    {
+        Transform holder = statue.transform.Find("Base");
+        if (template.transform.parent == holder)
+        {
+            return template;
+        }
+        // 前作底座有同名重复、被拉伸或只有占位物的情况；只替换台座，让奖牌和特效继续挂在原处。
+        foreach (Transform child in holder)
+        {
+            if (child.name.StartsWith(Plinth, StringComparison.Ordinal))
+            {
+                foreach (SpriteRenderer old in child.GetComponentsInChildren<SpriteRenderer>(true))
                 {
-                    GodhomePlugin.Log.LogWarning($"[Godhome] 前作手办屋：复制源不在 / hk1 hall: copy source missing {Prefix + from}");
+                    old.enabled = false;
                 }
-                continue;
             }
-            Vector3 sp = src.transform.position;
-            float? srcGround = Ground(sp.x, sp.y + 3f);
-            float? ground = Ground(x, sp.y + 3f);
-            if (srcGround == null || (ground != null && Mathf.Abs(ground.Value - srcGround.Value) > 1.5f))
-            {
-                GodhomePlugin.Log.LogWarning($"[Godhome] 前作手办屋：{name} 那里的地面和复制源不一样高，不放 / hk1 hall: floor for {name} at x {x:0.0} differs（复制源地面 / source floor {srcGround?.ToString("0.0") ?? "-"}，这里 / here {ground?.ToString("0.0") ?? "-"}）");
-                continue;
-            }
-            if (ground == null)
-            {
-                // 第一次加载手办屋时右边那段的地形碰撞还没建好（0.10.7 巡视：第一次 L205、L217 打不到地面，之后再进就有，量出来都是 5.0），
-                // 按复制源的地面高度放（Extra 的位置都是量过和复制源同一层平地的）。
-                GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋：{name} 那里暂时打不到地面，按复制源的地面 {srcGround.Value:0.0} 放 / hk1 hall: no floor hit for {name} yet; using the source floor");
-                ground = srcGround;
-            }
-            GameObject copy = Object.Instantiate(src);
-            SceneManager.MoveGameObjectToScene(copy, scene);
-            copy.name = Prefix + name;
-            copy.transform.position = new Vector3(x, ground.Value + (sp.y - srcGround.Value), sp.z);
-            BossStatue? st = copy.GetComponent<BossStatue>();
-            if (st != null && st.dreamReturnGate != null)
-            {
-                st.dreamReturnGate.name = Hk1Lobby.ReturnGatePrefix + copy.name;
-            }
-            made.Add($"{name}({x:0.0},{copy.transform.position.y:0.0})");
         }
-        if (made.Count > 0)
+        SpriteRenderer plinth = Object.Instantiate(template, holder, false);
+        plinth.name = "Godhome Plinth";
+        Transform plaque = holder.Find("Plaque");
+        if (plaque != null)
         {
-            GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋：复制的雕像 / hk1 hall: copied statues {string.Join("，", made)}");
+            Transform regular = template.transform.parent.Find("Plaque");
+            plaque.localPosition = regular.localPosition;
+            plaque.localScale = regular.localScale;
+            plaque.gameObject.SetActive(true);
         }
-    }
-
-    /// <summary>x 处从 fromY 往下 12 格内的地面高度（地形层）；起点在地形里或者找不到返回 null。</summary>
-    private static float? Ground(float x, float fromY)
-    {
-        var o = new Vector2(x, fromY);
-        if (Physics2D.OverlapPoint(o, 1 << 8) != null)
-        {
-            return null;
-        }
-        RaycastHit2D g = Physics2D.Raycast(o, Vector2.down, 12f, 1 << 8);
-        return g.collider != null ? g.point.y : null;
-    }
-
-    /// <summary>石像的宽度上限：同一层（高度差 3 以内）最近的邻居雕像离多远，减掉 2（两边各留 1），至少 5，最多 12。</summary>
-    private static float WidthFor(BossStatue st, GameObject[] roots)
-    {
-        Vector3 p = st.transform.position;
-        float gap = roots.SelectMany(r => r.GetComponentsInChildren<BossStatue>(true))
-            .Where(o => o != st && Mathf.Abs(o.transform.position.y - p.y) < 3f)
-            .Select(o => Mathf.Abs(o.transform.position.x - p.x))
-            .DefaultIfEmpty(14f).Min();
-        return Mathf.Clamp(gap - 2f, 5f, 12f);
+        return plinth;
     }
 
     /// <summary>
@@ -480,6 +545,13 @@ internal static class Hk1Hall
             else
             {
                 d.gameObject.SetActive(false);
+                // 只有一个形态：梦境版那一整组（dream_version_switch：梦境球的底座、一直在放的红色符文粒子 Statue Pt）都关掉。
+                // 以前只关开关本身；0.10.8 展位重排以后所有雕像的深度都一样，粒子飘到了石像前面，
+                // 单形态的雕像看着像带着第二形态的红光（0.10.8 巡视截图；实测清单第 3、4 条的意思）。
+                if (!multi && group != null && group != st.transform)
+                {
+                    group.gameObject.SetActive(false);
+                }
             }
         }
         BossStatueLever? lever = st.GetComponentsInChildren<BossStatueLever>(true).FirstOrDefault();
@@ -522,77 +594,45 @@ internal static class Hk1Hall
     }
 
     /// <summary>
-    /// 展示物体（statueDisplay / statueDisplayAlt）里前作的画藏起来，在最大的那张图的物体下面挂一张我们的石像
-    /// （跟着前作的沉下升起动画走）。返回挂上的渲染器（石像还没雕好时是空图）。
+    /// 展示物体（statueDisplay / statueDisplayAlt，前作的 Base/Statue、Base/StatueAlt）里前作的画藏起来，直接在它下面挂一张我们的石像，
+    /// 返回挂上的渲染器（石像还没雕好时先放图鉴立绘，见 Set）。展示物体是空的返回 null。
+    ///
+    /// 0.10.8（PR #2）改的两处：
+    /// - 挂在展示物体自己下面，不再挂在“最大的那张前作的画”下面。前作的备用展示物体多数只有一个 Animator、没有画
+    ///   （例如苔藓之母那尊的 StatueAlt），以前找不到画就不挂，复制出来的雕像换形态以后是空的。
+    ///   升降动画动的是展示物体本身，石像照样跟着沉下、升起（实测清单第 6 条的修法不变：位置记在父物体的本地坐标里）。
+    /// - 底边对在台座顶面（top），不再对在前作那张画的底边：前作的画各自离台座高低不一，石像有的悬空（0.10.7 遗留的 L217）。
+    ///
+    /// 材质：前作雕像用会受光的 Sprites-Diffuse（靠光柱和点光照亮，深色石料就是按它调的）；这个展示物体里没有画时，
+    /// 备用形态沿用主形态的材质。有的雕像上 SpriteFadeMaterial 会在 Start 里把子精灵的材质换掉，由 Hk1StatueFit 盯着换回来。
+    /// 大小按 Boss 真实大小、所有雕像同一个比例（实测清单第 5 条）；宽度上限是展位间距减 2（两边各留 1），
+    /// 到 0.10.7 是按左右邻居的间距 5–12，现在间距统一，宽的 Boss 会比以前压得多一些。
     /// </summary>
-    private static SpriteRenderer? Dress(GameObject? display, string label)
+    private static SpriteRenderer? Dress(GameObject? display, SpriteRenderer plinth, Vector3 top, Material? mainMaterial = null)
     {
         if (display == null)
         {
             return null;
         }
-        List<SpriteRenderer> srs = display.GetComponentsInChildren<SpriteRenderer>(true).Where(r => r != null && r.sprite != null && r.name != "Godhome Statue").ToList();
-        if (srs.Count == 0)
-        {
-            return null;
-        }
-        SpriteRenderer big = srs.OrderByDescending(r => WorldBox(r).size.x * WorldBox(r).size.y).First();
-        // 所有图合起来的范围（Codex 审计 0.10.3 F09：以前 big 来自排序后的序列，Skip(1) 却跳过原列表的第一张，
-        // 第一张不是最大的时候它的范围漏掉了）。big 再包一次无害。
-        Bounds box = WorldBox(big);
-        foreach (SpriteRenderer r in srs)
-        {
-            box.Encapsulate(WorldBox(r));
-        }
-        if (srs[0] != big)
-        {
-            // 记下以前的算法会得到什么，看哪尊受影响（审计说没有实际资产证据，这里留证据）。
-            Bounds old = WorldBox(big);
-            foreach (SpriteRenderer r in srs.Skip(1))
-            {
-                old.Encapsulate(WorldBox(r));
-            }
-            bool same = (old.min - box.min).sqrMagnitude < 1e-6f && (old.max - box.max).sqrMagnitude < 1e-6f;
-            GodhomePlugin.Log.LogInfo($"[Godhome] 前作雕像 {label}：最大的图不是第一张（{big.name}，第一张 {srs[0].name}），范围 / bounds {box.min.x:0.00},{box.min.y:0.00} .. {box.max.x:0.00},{box.max.y:0.00}"
-                + (same ? "，和以前一样 / same as before" : $"，以前 / was {old.min.x:0.00},{old.min.y:0.00} .. {old.max.x:0.00},{old.max.y:0.00}"));
-        }
-        foreach (SpriteRenderer r in srs)
+        SpriteRenderer[] original = display.GetComponentsInChildren<SpriteRenderer>(true);
+        foreach (SpriteRenderer r in original)
         {
             r.enabled = false;
         }
         var go = new GameObject("Godhome Statue");
-        go.transform.SetParent(big.transform, false);
+        go.transform.SetParent(display.transform, false);
         SpriteRenderer mine = go.AddComponent<SpriteRenderer>();
-        // 前作雕像用会受光的材质（实测 Sprites-Diffuse，靠光柱和点光照亮）；石像也用它（深色石料就是按这个调的）。
-        // 有的雕像上 SpriteFadeMaterial 会在 Start 里把子精灵的材质换掉：贴上以后由 Hk1StatueFit 盯着换回来。
-        Material? lit = srs.Select(r => r.sharedMaterial).FirstOrDefault(m => m != null && m.shader != null && m.shader.name.Contains("Diffuse"));
-        mine.sharedMaterial = lit != null ? lit : big.sharedMaterial;
-        mine.sortingLayerID = big.sortingLayerID;
-        mine.sortingOrder = big.sortingOrder;
-        mine.color = Color.white;
+        Material? lit = original.Select(r => r.sharedMaterial)
+            .FirstOrDefault(m => m != null && m.shader != null && m.shader.name.Contains("Diffuse"));
+        mine.sharedMaterial = lit != null ? lit : mainMaterial != null ? mainMaterial : plinth.sharedMaterial;
+        mine.sortingLayerID = plinth.sortingLayerID;
+        mine.sortingOrder = plinth.sortingOrder;
         var fit = go.AddComponent<Hk1StatueFit>();
         fit.Mat = mine.sharedMaterial;
-        // 底边中点记在父物体（前作那张画）的本地坐标里：前作的沉下升起动画移动的是父物体，
-        // 以前记世界坐标，在雕像沉在地下时换图（拉杆换版本时两个展示物体都重新摆）就会偏出底座，下次换图又瞬移回来（实测清单第 6 条）。
-        fit.LocalBottom = big.transform.InverseTransformPoint(new Vector3(box.center.x, box.min.y, big.transform.position.z));
-        // 大小按 Boss 真实大小（雕出来的石像就是 Boss 的世界尺寸），所有雕像同一个比例；太高、太宽的压下来（实测清单第 5 条）。
-        // 宽度上限 Prepare 里按同一层左右邻居的间距再定。
+        fit.LocalBottom = display.transform.InverseTransformPoint(top);
         fit.MaxHeight = StatueMaxHeight;
-        fit.MaxWidth = 8f;
+        fit.MaxWidth = Spacing - 2f;
         return mine;
-    }
-
-    /// <summary>精灵在世界里的包围盒（物体关着也能算：按精灵自己的包围盒和变换算，不用 Renderer.bounds）。</summary>
-    private static Bounds WorldBox(SpriteRenderer r)
-    {
-        Bounds b = r.sprite.bounds;
-        Transform t = r.transform;
-        Vector3 a = t.TransformPoint(b.min), c = t.TransformPoint(b.max);
-        var w = new Bounds(a, Vector3.zero);
-        w.Encapsulate(c);
-        w.Encapsulate(t.TransformPoint(new Vector3(b.min.x, b.max.y, 0f)));
-        w.Encapsulate(t.TransformPoint(new Vector3(b.max.x, b.min.y, 0f)));
-        return w;
     }
 
     /// <summary>两个展示物体按各自的版本换上石像。全都有了返回 true。</summary>
@@ -606,15 +646,23 @@ internal static class Hk1Hall
         return ok;
     }
 
+    /// <summary>
+    /// 一个展示物体换上这个版本的石像。还没雕好时先摆图鉴立绘（0.10.8：不再黑幕等雕完），雕好后 RefreshCarved 再换。
+    /// 返回石像是不是已经有了；没有展示物体（r 是 null）也算没有。
+    /// </summary>
     private static bool Set(SpriteRenderer? r, BossDef b)
     {
         if (r == null)
         {
-            return true;
+            return false;
         }
         Sprite? sp = Sanctum.CarvedStatue(b);
-        r.sprite = sp;
-        r.GetComponent<Hk1StatueFit>()?.Apply();
+        Sprite? display = sp ?? Sanctum.JournalSprite(b);
+        if (r.sprite != display)
+        {
+            r.sprite = display;
+            r.GetComponent<Hk1StatueFit>()?.Apply();
+        }
         return sp != null;
     }
 
@@ -651,11 +699,10 @@ internal static class Hk1Hall
             return;
         }
         int t = token;
-        if (Busy)
+        if (Carving)
         {
             host.StartCoroutine(CarveRoutine(t));
         }
-        host.StartCoroutine(InspectWatch(t));
         host.StartCoroutine(GlowAfterStart(t));
     }
 
@@ -676,6 +723,50 @@ internal static class Hk1Hall
         GodhomePlugin.Log.LogInfo($"[Godhome] 前作雕像的红光 / hk1 statue glows: {slots.Values.Count(s => s.Glow != null)} 尊有 / statues have one，亮着 / lit {on}");
     }
 
+    /// <summary>
+    /// 从雕像的战斗回来（ModeController 在回到手办屋时调，name 是刚打的那尊）：前作的“Return from boss”FSM 先关掉雕像的交互
+    /// （Inspect），等前作的转场特效发“DREAM WAKE”再打开；丝之歌里那个事件可能不来。
+    /// 0.10.8（PR #2）起主要靠 Hk1StatueReturnReady：人一拿回操作就替它发事件。这里是最后一道：6 秒后还关着就直接打开。
+    /// 到 0.10.7 是每次进手办屋 6 秒后把所有关着的都打开；会关的只有回程经过的那一尊，所以现在只看它。
+    /// </summary>
+    internal static void WatchReturn(string name)
+    {
+        Slot? slot = SlotNamed(name);
+        if (slot?.Statue != null)
+        {
+            ModeController.Instance?.StartCoroutine(InspectWatch(token, slot.Statue.transform.Find("Inspect")));
+        }
+    }
+
+    /// <summary>
+    /// 回来 6 秒以后：交互已经开了就收工；还关着，等人能交互（不在转场、暂停，接着输入）时打开，记一条警告。
+    /// 我们的界面开着（别的雕像的挑战面板、结算）时先等着，不放弃（审查 PR #2：原来界面一开就不再看，
+    /// 这尊要是真没开，就得出门再进来才能交互）。离开手办屋、换了一批雕像就结束。
+    /// </summary>
+    private static IEnumerator InspectWatch(int t, Transform? inspect)
+    {
+        float deadline = Time.unscaledTime + 6f;
+        while (Alive(t) && inspect != null)
+        {
+            if (Time.unscaledTime >= deadline && !Hk1Lobby.InteractionBlocked)
+            {
+                if (inspect.gameObject.activeSelf)
+                {
+                    yield break;
+                }
+                GameManager gm = GameManager.UnsafeInstance;
+                HeroController hero = HeroController.SilentInstance;
+                if (gm != null && !gm.IsInSceneTransition && !gm.IsGamePaused() && hero != null && hero.acceptingInput && hero.CanInteract())
+                {
+                    inspect.gameObject.SetActive(true);
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 回程后补开雕像交互 / reopened statue inspect region: {inspect.parent.name}");
+                    yield break;
+                }
+            }
+            yield return null;
+        }
+    }
+
     private static bool Alive(int t) => t == token && Hk1Lobby.Active && ModeController.Instance != null && ModeController.Instance.State == LoomState.Lobby
         && SceneManager.GetActiveScene().name == Hk1Lobby.Workshop;
 
@@ -683,14 +774,19 @@ internal static class Hk1Hall
     {
         try
         {
-            yield return Sanctum.CarveAllRoutine(() => Alive(t));
+            yield return null;
             if (!Alive(t))
             {
                 yield break;
             }
-            int ok = slots.Values.Count(Paint);
-            GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋：石像雕好 / hk1 hall: statues carved, {ok}/{slots.Count} 尊有画 / with art");
-            foreach (Slot s in slots.Values.Where(s => !Paint(s)))
+            yield return Sanctum.CarveAllRoutine(() => Alive(t), RefreshCarved);
+            if (!Alive(t))
+            {
+                yield break;
+            }
+            var missing = slots.Values.Where(s => !Paint(s)).ToList();
+            GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋：石像雕好 / hk1 hall: statues carved, {slots.Count - missing.Count}/{slots.Count}");
+            foreach (Slot s in missing)
             {
                 GodhomePlugin.Log.LogWarning($"[Godhome]   前作雕像没有石像 / hk1 statue without carved art: {s.Name}（{s.Def.Id}）");
             }
@@ -699,42 +795,33 @@ internal static class Hk1Hall
         {
             if (t == token)
             {
-                Busy = false;
-                LoomUI.Instance?.FadeCover(0f, 0.8f);
+                Carving = false;
             }
         }
     }
 
     /// <summary>
-    /// 从雕像回来时前作的“Return from boss”FSM 先关掉雕像的交互（Inspect），等前作的转场特效发“DREAM WAKE”再打开；
-    /// 丝之歌里那个事件可能不来：回来 6 秒后还关着就打开。
+    /// 一个版本的石像刚雕好（或者刚从磁盘缓存读回来）：正摆着这个版本的展示物体马上换上。
+    /// 0.10.8（PR #2）起进手办屋不再黑幕等全部雕完，石像一尊一尊出现，没雕好的先摆图鉴立绘。
     /// </summary>
-    private static IEnumerator InspectWatch(int t)
+    private static void RefreshCarved(BossDef boss)
     {
-        yield return new WaitForSecondsRealtime(6f);
-        if (!Alive(t))
-        {
-            yield break;
-        }
-        int fixedN = 0;
         foreach (Slot s in slots.Values)
         {
-            Transform? ins = s.Statue != null ? s.Statue.transform.Find("Inspect") : null;
-            if (ins != null && !ins.gameObject.activeSelf)
+            if (s.Def.Variants[s.Main] == boss)
             {
-                ins.gameObject.SetActive(true);
-                fixedN++;
+                Set(s.MainArt, boss);
             }
-        }
-        if (fixedN > 0)
-        {
-            GodhomePlugin.Log.LogInfo($"[Godhome] 前作雕像的交互没有自己打开，补开了 {fixedN} 个 / reopened {fixedN} statue inspect region(s)");
+            if (s.AltArt != null && s.Def.Variants[s.Alt] == boss)
+            {
+                Set(s.AltArt, boss);
+            }
         }
     }
 }
 
 /// <summary>
-/// 石像摆放：底边中点对在前作雕像画的底边中点（记在父物体的本地坐标里，跟着前作的沉下升起动画走）；
+/// 石像摆放：底边中点对齐底座顶面，锚点使用各自展示物体的本地坐标；
 /// 大小是 Boss 的真实大小（所有雕像同一个比例），超过高度、宽度上限的压下来。
 /// </summary>
 internal sealed class Hk1StatueFit : MonoBehaviour

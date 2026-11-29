@@ -93,14 +93,23 @@ internal static class GodhomeSave
     {
         pd.bossRushMode = true;
         pd.permadeathMode = GlobalEnums.PermadeathModes.Off;
-        pd.respawnScene = GodhomeConfig.LobbyScene.Value;
-        pd.respawnMarkerName = GodhomeConfig.LobbyMarker.Value;
-        // 1 = 在长椅上醒来（HeroController.cs:7215）。
-        pd.respawnType = 1;
+        SetLobbyCheckpoint(pd);
         int n = ApplyFields(pd);
         pd.health = pd.maxHealth;
         justCreated = pd;
         GodhomePlugin.Log.LogInfo($"[Godhome] 新建神居存档 / new godhome save: respawn {pd.respawnScene} @ {pd.respawnMarkerName}, {n} 个满配字段 / kit fields set, masks {pd.maxHealthBase}, silk {pd.silkMax}");
+    }
+
+    /// <summary>
+    /// 复活点设回织忆圣所的长椅（本作的场景）。新建存档、写盘前换掉前作场景的复活点（SaveSanitizePatch）、
+    /// 读档接管、坐前作大厅的长椅（Hk1SaveBench）都用它：游戏存档里永远不留前作的场景名。
+    /// </summary>
+    internal static void SetLobbyCheckpoint(PlayerData pd)
+    {
+        pd.respawnScene = GodhomeConfig.LobbyScene.Value;
+        pd.respawnMarkerName = GodhomeConfig.LobbyMarker.Value;
+        // 1 = 在长椅上醒来（HeroController.cs:7215）。
+        pd.respawnType = 1;
     }
 
     /// <summary>

@@ -5,6 +5,8 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using HutongGames.PlayMaker;
+using CallMethodProper = HutongGames.PlayMaker.Actions.CallMethodProper;
+using CompareHP = HutongGames.PlayMaker.Actions.CompareHP;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
@@ -31,6 +33,9 @@ internal static class Arena
 
     /// <summary>附加场景 Boss：人进场后最多等多久 Boss 场景加载（建好场地控制器）。</summary>
     private const float ControllerWait = 12f;
+
+    /// <summary>HealthManager.initHp（私有）：Awake 时记下的满血值，RefillHP 回满用它（反编译 HealthManager.cs）。改开场血量要一起改。</summary>
+    private static readonly AccessTools.FieldRef<HealthManager, int> InitialHp = AccessTools.FieldRefAccess<HealthManager, int>("initHp");
 
     private const int TerrainLayer = 8;
     private const string ControllerName = "Godhome Boss Scene Controller";
@@ -152,6 +157,7 @@ internal static class Arena
 
     internal static void Clear()
     {
+        ArenaIntroInput.ReleaseAll();
         boss = null;
         onBossesDead = null;
         onComplete = null;
@@ -229,9 +235,18 @@ internal static class Arena
                 GodhomePlugin.Log.LogError($"[Godhome] 场地准备出错 / arena prepare error ({b.Id}, {scene.name}, {what}): {e}");
             }
         }
+        // sceneLoaded 早于 Start。先设开场血量，主、副 FSM 在 Init 里就能按新血量计算血线，尚未激活的 Boss 也一样。
+        if (scene.name == b.Scene && b.Arena.StartingHealth.Count > 0)
+        {
+            Step("boss HP", () => ApplyStartingHealth(b, roots));
+        }
         if (scene.name == b.EntryScene && Door == null)
         {
             Step("door", () => BuildDoor(b, scene));
+        }
+        if (scene.name == b.EntryScene && b.Arena.PlayerBounds is Rect bounds)
+        {
+            Step("combat bounds", () => BuildPlayerBounds(scene, bounds));
         }
         Step("exits", () => CloseExits(scene, roots));
         Step("interactables", () => ClearInteractables(b, roots));
@@ -244,6 +259,35 @@ internal static class Arena
             Step("controller", () => BuildController(b, scene, roots));
         }
         GodhomePlugin.Log.LogInfo($"[Godhome] 场地 / arena {b.Id} @ {scene.name}（加载时 / at load）：{Summary}");
+    }
+
+    /// <summary>
+    /// 表里的开场血量（arena.health，ArenaDef.StartingHealth）写到 Boss 的 HealthManager 上：hp 和 initHp 一起改。
+    /// 没激活的 Boss 也改（找的时候带上没激活的物体）。表里列了、场景里却找不到的，抛异常：Step 记一条“场地准备出错”，
+    /// 这一场照打，没找到的那个 Boss 是原版血量（场地摘要、自检报告里看得到 boss HP 出错）。
+    /// </summary>
+    private static void ApplyStartingHealth(BossDef b, GameObject[] roots)
+    {
+        var targets = b.Arena.StartingHealth;
+        var found = new HashSet<string>();
+        // 已激活的物体在 Awake 里记下了 RefillHP 要用的初始血量；两处一起改，回满时才和进场一致。
+        foreach (GameObject root in roots)
+        {
+            foreach (HealthManager hm in root.GetComponentsInChildren<HealthManager>(true))
+            {
+                string name = CleanName(hm.gameObject.name);
+                if (targets.TryGetValue(name, out int hp))
+                {
+                    InitialHp(hm) = hp;
+                    hm.hp = hp;
+                    found.Add(name);
+                }
+            }
+        }
+        if (found.Count != targets.Count)
+        {
+            throw new InvalidOperationException($"找不到配置的生命组件 / missing HP targets: {string.Join(", ", targets.Keys.Except(found))}");
+        }
     }
 
     /// <summary>
@@ -279,6 +323,33 @@ internal static class Arena
         tp.entryPoint = "";
         go.SetActive(true);
         Door = tp;
+    }
+
+    /// <summary>
+    /// 玩家的活动范围（arena.playerBounds，ArenaDef.PlayerBounds）：左、右、上各一堵 2 格厚的墙，贴在范围外侧；下面不放。
+    /// 墙放在 HERO_DETECTOR 层、只和 PLAYER 层碰撞：挡得住主角，敌人找墙、找地面的射线（地形层）看不到它，
+    /// Boss 的走位、冲撞照原样。
+    /// </summary>
+    private static void BuildPlayerBounds(Scene scene, Rect bounds)
+    {
+        const float thickness = 2f;
+        float half = thickness / 2f;
+        void AddWall(string side, Vector2 center, Vector2 size)
+        {
+            // 这一层与大黄蜂本体碰撞，敌人的地形探测不会把它当墙。
+            var wall = new GameObject("Godhome Player Boundary " + side) { layer = (int)GlobalEnums.PhysLayers.HERO_DETECTOR };
+            SceneManager.MoveGameObjectToScene(wall, scene);
+            wall.transform.position = center;
+            var collider = wall.AddComponent<BoxCollider2D>();
+            collider.size = size;
+            collider.excludeLayers = ~(1 << (int)GlobalEnums.PhysLayers.PLAYER);
+            WallsBuilt++;
+        }
+
+        var sideSize = new Vector2(thickness, bounds.height);
+        AddWall("Left", new Vector2(bounds.xMin - half, bounds.center.y), sideSize);
+        AddWall("Right", new Vector2(bounds.xMax + half, bounds.center.y), sideSize);
+        AddWall("Top", new Vector2(bounds.center.x, bounds.yMax + half), new Vector2(bounds.width + 2f * thickness, thickness));
     }
 
     /// <summary>
@@ -636,6 +707,44 @@ internal static class Arena
         }
     }
 
+    /// <summary>
+    /// hpCheck 补丁：把 state 里那个 CompareHP 的血线（integer2）换成表里的 threshold；写了 heal 的，同一状态里
+    /// HealthManager.AddHP(回复量, 上限) 的两个参数也换掉（监工兄弟：一个倒下后另一个回血）。
+    /// 只认形状对得上的：状态里正好一个启用的 CompareHP；血线原来读变量的，表里要写出变量名（name）核对；
+    /// AddHP 的两个参数都是写死的整数。对不上就报失败，不猜着改。
+    /// </summary>
+    private static string ApplyHpCheck(ArenaPatch p, FsmState? state)
+    {
+        if (state == null)
+        {
+            return Bad($"找不到血线检查状态 / no HP check state '{p.State}'");
+        }
+        CompareHP? check = state.Actions.OfType<CompareHP>().SingleOrDefault(a => a.Enabled);
+        if (check?.integer2 == null)
+        {
+            return Bad("需要 CompareHP 血线 / expected a CompareHP threshold");
+        }
+        if (check.integer2.UseVariable && (p.Name.Length == 0 || check.integer2.Name != p.Name))
+        {
+            return Bad($"血线比较变量不匹配 / unexpected CompareHP threshold variable '{check.integer2.Name}'");
+        }
+        if (p.HealAmount is int amount)
+        {
+            var heal = state.Actions.OfType<CallMethodProper>().SingleOrDefault(a =>
+                a.Enabled && a.behaviour.Value == nameof(HealthManager) && a.methodName.Value == nameof(HealthManager.AddHP));
+            if (heal?.parameters is not { Length: 2 } args
+                || args.Any(v => v == null || v.useVariable || v.Type != VariableType.Int))
+            {
+                return Bad("需要带整数回复量和上限的 AddHP / expected AddHP(amount, cap) with literal integers");
+            }
+            args[0].intValue = amount;
+            args[1].intValue = p.HpThreshold;
+        }
+        // 只替换这次比较的操作数，Init 后续写入原 FSM 变量时仍可供其他招式使用。
+        check.integer2 = new FsmInt(p.HpThreshold);
+        return "ok";
+    }
+
     private static string ApplyPatch(ArenaPatch p, GameObject go)
     {
         switch (p.Type)
@@ -721,12 +830,40 @@ internal static class Arena
                 t.ToFsmState = to;
                 return "ok";
             }
+            case "hpCheck":
+                if (!f.Initialized)
+                {
+                    f.InitData();
+                }
+                return ApplyHpCheck(p, f.GetState(p.State));
+            case "holdInput":
+                if (!f.Initialized)
+                {
+                    f.InitData();
+                }
+                foreach (string stateName in p.State.Split('|'))
+                {
+                    FsmState? target = f.GetState(stateName);
+                    if (target == null)
+                    {
+                        return Bad($"找不到开场状态 / no intro state '{stateName}'");
+                    }
+                    if (!target.Actions.Any(a => a is ArenaIntroInput))
+                    {
+                        target.Actions = new FsmStateAction[] { new ArenaIntroInput() }.Concat(target.Actions).ToArray();
+                    }
+                }
+                return "ok";
+            case "actionFirst":
             case "actionLast":
             {
-                // 把状态里的某个动作挪到最后（name 是动作的类型名，取第一个启用的）。
-                // 用途：等进范围的检查排在一串初始化动作中间，人一落地就在范围里，进状态当帧就跳走，
+                // 把状态里的某个动作挪到最后 / 最前（name 是动作的类型名，取第一个启用的）。
+                // actionLast 的用途：等进范围的检查排在一串初始化动作中间，人一落地就在范围里，进状态当帧就跳走，
                 // 后面的初始化都不执行（FsmState.ActivateActions 见 Fsm.IsSwitchingState 就返回，反编译 FsmState.cs）。
                 // 例：远野再临的兽蝇 Rematch Ready 的 CheckAlertRangeByName(Wake Range)，后面的 Final Slam、摘下 Arena Range 都没做。
+                // actionFirst 反过来：要做的那个动作排在会当帧跳走的检查后面（0.10.8，PR #2）。
+                // 例：同一个场景里 Boss Scene::Control 的 Beastfly?，关掉 Lava Plats 的 ActivateGameObject 排在两个任务检查后面，
+                // 神居存档里任务检查当帧就发 FINISHED，第四圣咏团的熔岩平台留在兽蝇的场地里。
                 if (!f.Initialized)
                 {
                     f.InitData();
@@ -741,13 +878,15 @@ internal static class Arena
                 {
                     return Bad($"状态里没有启用的 / no enabled action '{p.Name}' (has: {string.Join(", ", st.Actions.Select(a => a?.GetType().Name))})");
                 }
-                if (idx == st.Actions.Length - 1)
+                bool first = p.Type == "actionFirst";
+                if (idx == (first ? 0 : st.Actions.Length - 1))
                 {
-                    return "已经在最后 / already last";
+                    return first ? "ok（已经在最前 / already first）" : "ok（已经在最后 / already last）";
                 }
                 FsmStateAction moved = st.Actions[idx];
-                st.Actions = st.Actions.Where((_, i) => i != idx).Concat(new[] { moved }).ToArray();
-                return $"ok（第 / from {idx + 1}/{st.Actions.Length} 挪到最后 / moved last）";
+                var rest = st.Actions.Where((_, i) => i != idx);
+                st.Actions = (first ? rest.Prepend(moved) : rest.Append(moved)).ToArray();
+                return $"ok（第 / from {idx + 1}/{st.Actions.Length} 挪到{(first ? "最前 / moved first" : "最后 / moved last")}）";
             }
             case "var":
             {
@@ -1086,7 +1225,53 @@ internal static class Arena
             && hero != null && HeroController.SilentInstance == hero && !hero.cState.dead
             && entryDoor != null && Door == entryDoor;
         host.StartCoroutine(Arrive(host, b, Same));
+        host.StartCoroutine(RestoreEntryInput(gm!, hero, Same));
         return true;
+    }
+
+    /// <summary>
+    /// 进场后的输入兜底（0.10.8，PR #2）：人还在进场定位时 HeroController.AcceptInput 会提前返回，
+    /// 之后没有人再调，人就一直不接输入。进场最多看 12 秒：人站在地上、没有任何东西收着操作
+    /// （转场、演出、输入锁、长椅、物品栏、交互、暂停都不算），却连续 0.1 秒不接输入，就调一次 AcceptInput，记一条日志。
+    /// 输入正常保持 2 秒就收工。和 Hk1Lobby.ReleaseHero（万神殿第一场，0.10.6）、ArenaEntryMotionPatch（带着移动状态进场）
+    /// 管的是不同的原因，这里是最后一道：只在别人都不收操作时才动，不抢 Boss 开场演出的控制。
+    /// </summary>
+    private static IEnumerator RestoreEntryInput(GameManager gm, HeroController hero, Func<bool> same)
+    {
+        float entryTime = 0f, readyTime = 0f, inputOffTime = 0f;
+        while (same() && entryTime < 12f && readyTime < 2f)
+        {
+            yield return null;
+            if (!same())
+            {
+                yield break;
+            }
+            var c = hero.cState;
+            if (gm.IsGamePaused() || c.isPaused)
+            {
+                inputOffTime = 0f;
+                continue;
+            }
+            entryTime += Time.unscaledDeltaTime;
+            if (!hero.isHeroInPosition || !c.onGround || c.transitioning || c.dead || c.hazardDeath || c.hazardRespawning
+                || hero.transitionState != GlobalEnums.HeroTransitionState.WAITING_TO_TRANSITION || gm.IsInSceneTransition
+                || gm.RespawningHero || gm.GameState != GlobalEnums.GameState.PLAYING
+                || c.isInCutsceneMovement || hero.controlReqlinquished || !hero.HasAnimationControl || hero.IsInputBlocked()
+                || gm.playerData.disablePause || gm.playerData.atBench || gm.playerData.isInventoryOpen
+                || InteractManager.BlockingInteractable != null || Hk1Lobby.InteractionBlocked)
+            {
+                readyTime = inputOffTime = 0f;
+                continue;
+            }
+            readyTime = hero.acceptingInput ? readyTime + Time.unscaledDeltaTime : 0f;
+            inputOffTime = hero.acceptingInput ? 0f : inputOffTime + Time.unscaledDeltaTime;
+            if (inputOffTime >= 0.1f)
+            {
+                hero.AcceptInput();
+                GodhomePlugin.Log.LogInfo($"[Godhome] 恢复战场入场操作 / restored arena entry input in {gm.GetSceneNameString()}");
+                yield break;
+            }
+        }
     }
 
     private static readonly MethodInfo? BattleSceneEnter = AccessTools.Method(typeof(BattleScene), "OnTriggerEnter2D");
@@ -1436,14 +1621,23 @@ internal static class Arena
                 while (same() && waited < 15f)
                 {
                     fsm = SceneTools.FindFsm(s.Path, s.Fsm, scenes);
-                    if (fsm != null && fsm.gameObject.activeInHierarchy && SceneTools.InState(fsm, s.When))
+                    if (fsm != null && !Paused() && (AlreadyAdvanced(fsm)
+                        || (fsm.isActiveAndEnabled && SceneTools.InState(fsm, s.When))))
                     {
                         break;
                     }
                     yield return new WaitForSeconds(0.2f);
                     waited += 0.2f;
                 }
-                if (fsm == null || !SceneTools.InState(fsm, s.When))
+                if (!same())
+                {
+                    yield break;
+                }
+                if (fsm != null && AlreadyAdvanced(fsm))
+                {
+                    continue;
+                }
+                if (fsm == null || !fsm.isActiveAndEnabled || !SceneTools.InState(fsm, s.When))
                 {
                     GodhomePlugin.Log.LogWarning($"[Godhome]   进场步骤没等到状态 / enter step: {s.Path}::{s.Fsm} never reached '{s.When}' (now '{fsm?.ActiveStateName ?? "-"}')");
                     if (s.Required && same())
@@ -1468,6 +1662,9 @@ internal static class Arena
                 MarkFatal(serial, $"必需的进场步骤没执行成 / a required enter step failed: {s}");
                 yield break;
             }
+
+            bool AlreadyAdvanced(PlayMakerFSM fsm) =>
+                s.SkipWhen.Length != 0 && SceneTools.InState(fsm, s.SkipWhen);
         }
     }
 

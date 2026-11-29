@@ -2,10 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
-using UnityEngine.AddressableAssets.ResourceLocators;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceLocations;
 using UnityEngine.ResourceManagement.ResourceProviders;
@@ -25,7 +23,6 @@ internal static class SanctumAudio
 {
     private const string Group = "sfxstatic_assets_areabone";
     private const string LeverClipPath = "Assets/Audio/SFX/Props/bone_switch.wav";
-    private static readonly Regex BundleKey = new(@"^sfxstatic_assets_areabone(_[0-9a-f]{32})?\.bundle$", RegexOptions.IgnoreCase);
 
     private static IResourceLocation? location;
 
@@ -58,7 +55,7 @@ internal static class SanctumAudio
         }
         int gen = generation;
         float t0 = Time.realtimeSinceStartup;
-        Locate();
+        location ??= GameAssetBundle.Find(Group);
         if (location == null)
         {
             Note = $"音效 / sfx: 找不到音效包 / bundle not in the catalog: {Group}";
@@ -209,46 +206,6 @@ internal static class SanctumAudio
         catch (Exception e)
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 还音效包出错 / sfx bundle release failed: {e.Message}");
-        }
-    }
-
-    private static void Locate()
-    {
-        if (location != null)
-        {
-            return;
-        }
-        try
-        {
-            foreach (IResourceLocator locator in Addressables.ResourceLocators)
-            {
-                foreach (object key in locator.Keys)
-                {
-                    if (key is not string k || k.IndexOf(Group, StringComparison.OrdinalIgnoreCase) < 0)
-                    {
-                        continue;
-                    }
-                    string leaf = k.Substring(Math.Max(k.LastIndexOf('/'), k.LastIndexOf('\\')) + 1);
-                    if (!BundleKey.IsMatch(leaf))
-                    {
-                        continue;
-                    }
-                    if (!locator.Locate(k, typeof(IAssetBundleResource), out IList<IResourceLocation> locs) || locs == null)
-                    {
-                        continue;
-                    }
-                    IResourceLocation? bl = locs.FirstOrDefault(l => l != null && typeof(IAssetBundleResource).IsAssignableFrom(l.ResourceType));
-                    if (bl != null)
-                    {
-                        location = bl;
-                        return;
-                    }
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 查音效包目录出错 / sfx catalog scan failed: {e.Message}");
         }
     }
 }
