@@ -108,8 +108,9 @@ internal sealed class PantheonRestBench : MonoBehaviour
             nextSilk = Time.time + 1.26f;
         }
         // 前作长椅没有 Eva Heal，照本作风灵谣的起效延迟、间隔和丝上限补回。
-        if (effects != null && pd.HasBoundCrestUpgrader && Time.time >= nextSilk && pd.silk < pd.CurrentSilkMax
-            && HeroController.SilentInstance is { } hornet)
+        // Unity 对象用 != null 判（is 模式不认已销毁的对象）。
+        HeroController hornet = HeroController.SilentInstance;
+        if (effects != null && pd.HasBoundCrestUpgrader && Time.time >= nextSilk && pd.silk < pd.CurrentSilkMax && hornet != null)
         {
             nextSilk = Time.time + 0.26f;
             hornet.AddSilk(1, false);

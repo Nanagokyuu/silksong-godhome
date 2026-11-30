@@ -37,7 +37,12 @@ internal sealed class Hk1RoofPlatform : MonoBehaviour
         }
         platform.AddComponent<Hk1RoofPlatform>().lever = control;
         // 前作 Idle 从武器的 damages_enemy FSM 读 attackType；丝之歌的针击走 IHitResponder，由下方的拉杆组件接手。
-        foreach (var action in control.Fsm.GetState("Idle").Actions.OfType<ReceivedDamage>())
+        var idle = control.Fsm.GetState("Idle");
+        if (idle == null)
+        {
+            GodhomePlugin.Log.LogWarning("[Godhome] 屋顶拉杆没有 Idle 状态 / roof lever has no Idle state");
+        }
+        foreach (var action in idle?.Actions.OfType<ReceivedDamage>() ?? Enumerable.Empty<ReceivedDamage>())
         {
             action.Enabled = false;
         }
@@ -87,10 +92,34 @@ internal sealed class Hk1RoofPlatform : MonoBehaviour
     private void RestoreLanded()
     {
         // 落点已有第二块带实心碰撞体的平台，照 VinePlatform.OnStartActivated 切换即可。
-        transform.Find("Plat Sprite").gameObject.SetActive(false);
-        transform.Find("Activated Plat").gameObject.SetActive(true);
-        GetComponent<Collider2D>().enabled = false;
-        transform.Find("Landing Box").gameObject.SetActive(false);
+        // 缺哪个子物体就跳过哪个、记一条警告（0.10.9），不让一个空引用把读档后的恢复整个打断。
+        // 落地后的那块平台不在，就不动原来的平台（Codex 审查 0.10.9）：关掉它会让人没有地方站。
+        if (transform.Find("Activated Plat") == null)
+        {
+            GodhomePlugin.Log.LogWarning("[Godhome] 屋顶平台没有 Activated Plat，平台保持原样 / roof platform has no Activated Plat; left as it is");
+            return;
+        }
+        SetChild("Plat Sprite", false);
+        SetChild("Activated Plat", true);
+        Collider2D col = GetComponent<Collider2D>();
+        if (col != null)
+        {
+            col.enabled = false;
+        }
+        SetChild("Landing Box", false);
+
+        void SetChild(string name, bool on)
+        {
+            Transform child = transform.Find(name);
+            if (child != null)
+            {
+                child.gameObject.SetActive(on);
+            }
+            else
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 屋顶平台缺子物体 / roof platform has no child: {name}");
+            }
+        }
     }
 }
 

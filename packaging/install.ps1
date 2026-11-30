@@ -262,7 +262,8 @@ function Install-Plugin([string]$game, $pkg) {
     $dir = Expand-Package $pkg $zip
     if (Test-Path -LiteralPath $mine) { Remove-Item -LiteralPath $mine -Recurse -Force }
     New-Item -ItemType Directory -Force $mine | Out-Null
-    # Thunderstore 包的常见结构：plugins\ 里是插件文件，patchers\ 是预加载补丁，BepInEx\ 是整个合并；都没有就是根目录里的 dll。
+    # Thunderstore 包的常见结构：plugins\ 里是插件文件，patchers\ 是预加载补丁，BepInEx\ 是整个合并；根目录里的 dll 也是插件。
+    # 模组管理器把根目录的 dll 和 plugins\ 里的东西装进同一个文件夹，这里照做。
     $copied = $false
     if (Test-Path -LiteralPath (Join-Path $dir 'BepInEx')) {
         $sub = Join-Path $dir 'BepInEx\plugins'
@@ -272,9 +273,9 @@ function Install-Plugin([string]$game, $pkg) {
     }
     if (Test-Path -LiteralPath (Join-Path $dir 'plugins')) { [void](Copy-Tree (Join-Path $dir 'plugins') $mine); $copied = $true }
     if (Test-Path -LiteralPath (Join-Path $dir 'patchers')) { [void](Copy-Tree (Join-Path $dir 'patchers') (Join-Path $game "BepInEx\patchers\$($pkg.Ns)-$($pkg.Name)")); $copied = $true }
-    if (-not $copied) {
-        foreach ($f in Get-ChildItem -LiteralPath $dir -File -Filter *.dll) { Copy-Item -LiteralPath $f.FullName -Destination $mine -Force; $copied = $true }
-    }
+    # 根目录的 dll 不管有没有 plugins\ 都要复制：DataManager 1.2.2 的 dll 就在根目录，plugins\ 里只有 languages 语言文件。
+    # 0.10.4–0.10.8 只在没有 plugins\ 时才复制根目录的 dll，全新安装时 DataManager 装不上（0.10.9 修好）。
+    foreach ($f in Get-ChildItem -LiteralPath $dir -File -Filter *.dll) { Copy-Item -LiteralPath $f.FullName -Destination $mine -Force; $copied = $true }
     if (-not $copied) { Fail "$($pkg.Name) 的包里没找到插件文件。" "no plugin files in the package" }
     # 留一份 manifest.json，下次运行认得出版本（和模组管理器的做法一样）。
     Copy-Item -LiteralPath (Join-Path $dir 'manifest.json') -Destination $mine -Force
@@ -357,7 +358,7 @@ try {
 
         Write-Host ''
         Write-Host '全部装好了。/ All done.' -ForegroundColor Green
-        Say '启动游戏 → 主菜单选一个空的存档槽 → “选择模式”里选「织忆圣所」。' 'Start the game → pick an empty save slot → choose "The Loom of Recollection".'
+        Say '启动游戏 → 主菜单选一个空的存档槽 → “模式选择”里选「织忆圣所」。' 'Start the game → pick an empty save slot → choose "The Loom of Recollection".'
     }
 }
 catch {

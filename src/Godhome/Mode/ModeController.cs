@@ -81,8 +81,8 @@ internal sealed class ModeController : MonoBehaviour
 
     internal float FightElapsed => State switch
     {
-        LoomState.Fight => Time.unscaledTime - fightStart,
-        LoomState.Won => fightEnd - fightStart,
+        LoomState.Fight => Mathf.Max(0f, Time.unscaledTime - fightStart),
+        LoomState.Won => Mathf.Max(0f, fightEnd - fightStart),
         _ => 0f,
     };
 
@@ -427,19 +427,14 @@ internal sealed class ModeController : MonoBehaviour
         if (gm.IsGamePaused())
         {
             // 用真实时间数的计时都往后推（Codex 审查 v0.5.0 #4）：战斗用时、胜利后的回程兜底、转场超时。
-            PushTimers(Time.unscaledDeltaTime);
+            // 这一帧的跳变已经被 CatchUpClockJump 推过的，只再推剩下的那一点。
+            float paused = clockJumpFrame == Time.frameCount ? Mathf.Min(Time.unscaledDeltaTime, ClockJumpCap) : Time.unscaledDeltaTime;
+            clockJumpFrame = Time.frameCount;
+            PushTimers(paused);
             return;
         }
         // 时钟一帧跳了一大截（见 ClockJumpCap）：超出的那段不是“游戏在跑、事情却没发生”，同样往后推。
-        float jump = Time.unscaledDeltaTime - ClockJumpCap;
-        if (jump > 0f)
-        {
-            PushTimers(jump);
-            if (jump >= 5f)
-            {
-                GodhomePlugin.Log.LogInfo($"[Godhome] 时钟一帧跳了 {Time.unscaledDeltaTime:0.0} 秒，不算进超时 / the clock jumped {Time.unscaledDeltaTime:0.0} s in one frame; not counted towards the timeouts（state {State}）");
-            }
-        }
+        CatchUpClockJump();
         if (pendingReturn is string why)
         {
             // 暂停时请求的回大厅：还原快照、清难度、切场景放在继续以后一起做（Codex 审查 v0.5.0 #1）。
@@ -476,9 +471,10 @@ internal sealed class ModeController : MonoBehaviour
         }
 
         // 万神殿用时：只数战斗这几段没暂停的时间（暂停时上面已经返回了），休息点不算。
+        // 时钟一帧跳一大截时只算 ClockJumpCap（0.10.9：以前整段都算进去，加载时切窗口一次就多出一两分钟，进了最佳纪录）。
         if (Run != null && State is LoomState.ToFight or LoomState.Fight or LoomState.Won)
         {
-            Run.Elapsed += Time.unscaledDeltaTime;
+            Run.Elapsed += SteadyDelta;
         }
 
         // 场地：看开战判定；附加场景的控制器迟迟没建好就回大厅（不在没改过的原场景里打）。
@@ -1019,41 +1015,53 @@ internal sealed class ModeController : MonoBehaviour
     /// </summary>
     private IEnumerator Hk1FadeGuard(int serial, string room)
     {
-        float t0 = Time.unscaledTime;
-        while (Time.unscaledTime - t0 < 5f)
+        // 逐帧累计、一帧最多算 ClockJumpCap（0.10.9，Codex 审查 0.10.9）：加载时一帧跳过 5 秒，不算等满了。
+        float elapsed = 0f;
+        while (elapsed < 5f)
         {
             if (State != LoomState.Lobby || fightSerial != serial)
             {
                 yield break;
             }
             // 手办屋已经交还操作，转场留下的黑幕才可以掀开。
-            if (room == Hk1Lobby.Workshop && Time.unscaledTime - t0 >= 0.3f
-                && !GameManager.instance.IsInSceneTransition && HeroController.SilentInstance is { acceptingInput: true, controlReqlinquished: false })
+            // Unity 对象用 != null 判（is 模式不认已销毁的对象）。
+            HeroController hero = HeroController.SilentInstance;
+            if (room == Hk1Lobby.Workshop && elapsed >= 0.3f
+                && !GameManager.instance.IsInSceneTransition && hero != null && hero.acceptingInput && !hero.controlReqlinquished)
             {
                 break;
             }
             yield return null;
+            elapsed += SteadyDelta;
         }
         GameManager gm = GameManager.instance;
         PlayMakerFSM? fader = gm != null ? gm.screenFader_fsm : null;
         if (State == LoomState.Lobby && fightSerial == serial && Hk1Lobby.InHub && fader != null && fader.ActiveStateName == "Scene Fade Out"
             && !gm!.IsInSceneTransition && gm.GetSceneNameString() == room)
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 入场后黑幕仍未退出，补发淡入 / still faded out after entering {room} ({Time.unscaledTime - t0:0.00}s), fading in.");
+            GodhomePlugin.Log.LogWarning($"[Godhome] 入场后黑幕仍未退出，补发淡入 / still faded out after entering {room} ({elapsed:0.00}s), fading in.");
             gm.FadeSceneIn();
         }
     }
 
-    /// <summary>到了温泉：马上淡入，1 秒、3 秒后还黑着再补（离开休息点、换了场次就停）。</summary>
+    /// <summary>
+    /// 到了温泉：马上淡入，1 秒、3 秒后还黑着再补（离开休息点、换了场次就停）。
+    /// 逐帧累计、一帧最多算 ClockJumpCap，而且每次复查之间至少隔一帧（0.10.9，Codex 审查 0.10.9）：一帧跳过 3 秒时，几次复查不挤在同一帧。
+    /// </summary>
     private IEnumerator SpaFadeIn(int serial)
     {
         float[] at = { 0f, 1f, 3f };
-        float t0 = Time.unscaledTime;
+        float elapsed = 0f;
         foreach (float t in at)
         {
-            while (Time.unscaledTime - t0 < t)
+            if (t > 0f)
             {
-                yield return null;
+                do
+                {
+                    yield return null;
+                    elapsed += SteadyDelta;
+                }
+                while (elapsed < t);
             }
             GameManager gm = GameManager.instance;
             if (State != LoomState.Rest || fightSerial != serial || gm == null || gm.IsInSceneTransition || gm.GetSceneNameString() != Hk1Lobby.Spa)
@@ -1090,7 +1098,7 @@ internal sealed class ModeController : MonoBehaviour
             }
             if (!GameManager.instance.IsGamePaused())
             {
-                waited += Time.unscaledDeltaTime;
+                waited += SteadyDelta;
             }
             yield return null;
         }
@@ -1457,7 +1465,7 @@ internal sealed class ModeController : MonoBehaviour
             return;
         }
         float grace = CurrentBoss?.Arena.HudGrace ?? 2f;
-        fightHudHidden += Time.unscaledDeltaTime;
+        fightHudHidden += SteadyDelta;
         if (fightHudHidden >= grace)
         {
             fightHudHidden = 0f;
@@ -1470,6 +1478,8 @@ internal sealed class ModeController : MonoBehaviour
     {
         CurrentBoss = null;
         bossHms.Clear();
+        // 和回大厅一样清场地（0.10.9）：还掉 Boss 开场演出可能还拿着的输入锁，上一场的场地状态不带进休息点。
+        Arena.Clear();
         runFight = false;
         SetState(LoomState.ToRest);
         lobbyAttempts = 0;
@@ -1778,8 +1788,10 @@ internal sealed class ModeController : MonoBehaviour
     private void OnWin(string how)
     {
         BossDef b = CurrentBoss!;
+        // 这一帧要是时钟跳了、Update 还没处理，先把跳掉的那段从用时里去掉（Codex 审查 0.10.9）。
+        CatchUpClockJump();
         fightEnd = Time.unscaledTime;
-        float t = fightEnd - fightStart;
+        float t = Mathf.Max(0f, fightEnd - fightStart);
         LastResult = FightResult.Won;
         LastWinHow = how;
         LastWonFallback = false;
@@ -2360,21 +2372,51 @@ internal sealed class ModeController : MonoBehaviour
     internal const float ClockJumpCap = 1f;
 
     /// <summary>
-    /// 这一帧算走的真实时间，最多 ClockJumpCap 秒。给自己用 unscaledDeltaTime 一帧帧累加的等待用
+    /// 这一帧算走的真实时间，最多 ClockJumpCap 秒。给自己用 unscaledDeltaTime 一帧帧累加的等待、万神殿用时用
+    /// （0.10.9 起 Arena、Hk1Lobby、结算和 HUD 的等待也都用它；界面淡入淡出这种动画不用）
     /// （前作连战转场的看门狗 Hk1Battle：p5 全束缚自检第 18 场时钟一帧跳了 87.7 秒，“盖住 15 秒没等到揭开”当场撤了遮盖）。
     /// </summary>
     internal static float SteadyDelta => Mathf.Min(Time.unscaledDeltaTime, ClockJumpCap);
 
+    /// <summary>上一次处理时钟跳变的帧（CatchUpClockJump），同一帧只推一次。</summary>
+    private int clockJumpFrame = -1;
+
+    /// <summary>
+    /// 把这一帧的时钟跳变（超出 ClockJumpCap 的那段）往后推，每帧只推一次（0.10.9，Codex 审查 0.10.9）。
+    /// Update 里调；判胜（OnWin）可能在同一帧里先于 Update 发生（Boss 死亡的回调），那里也先调一次，
+    /// 单场用时就不含这一帧跳掉的那段。
+    /// </summary>
+    private void CatchUpClockJump()
+    {
+        if (clockJumpFrame == Time.frameCount)
+        {
+            return;
+        }
+        clockJumpFrame = Time.frameCount;
+        float jump = Time.unscaledDeltaTime - ClockJumpCap;
+        if (jump > 0f)
+        {
+            PushTimers(jump);
+            if (jump >= 5f)
+            {
+                GodhomePlugin.Log.LogInfo($"[Godhome] 时钟一帧跳了 {Time.unscaledDeltaTime:0.0} 秒，不算进超时 / the clock jumped {Time.unscaledDeltaTime:0.0} s in one frame; not counted towards the timeouts（state {State}）");
+            }
+        }
+    }
+
     /// <summary>用真实时间数的计时都往后推 dt 秒（暂停、时钟跳变时）。</summary>
     private void PushTimers(float dt)
     {
-        stateSince += dt;
-        if (State is LoomState.Fight or LoomState.Won)
+        // 不推过现在（0.10.9）：同一帧刚记下的起点（SetState、到场）再往后推，会落到将来。
+        stateSince = Mathf.Min(stateSince + dt, Time.unscaledTime);
+        if (State == LoomState.Fight)
         {
-            fightStart += dt;
+            // 不推过现在（0.10.9）：到场那一帧（fightStart 刚记成现在）正好跳了，整段往后推会让用时变成负数，写进最佳纪录。
+            fightStart = Mathf.Min(fightStart + dt, Time.unscaledTime);
         }
         if (State == LoomState.Won)
         {
+            fightStart += dt;
             fightEnd += dt;
             wonLeavingAt += dt;
         }

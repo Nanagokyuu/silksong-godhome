@@ -371,7 +371,7 @@ internal static class Hk1Lobby
                 bench.SetState("Get Off");
                 yield break;
             }
-            elapsed += Time.unscaledDeltaTime;
+            elapsed += ModeController.SteadyDelta;
             HeroActions? input = InputHandler.Instance != null ? InputHandler.Instance.inputActions : null;
             requested = elapsed >= 6f && input != null && (input.Jump.WasPressed || input.Left.WasPressed || input.Right.WasPressed);
         }

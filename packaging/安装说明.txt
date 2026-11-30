@@ -32,11 +32,13 @@
 
 【手动安装】
 先装好 BepInEx 5 和上面两个前置插件，再把压缩包里的 BepInEx 文件夹合并到游戏目录（和 Hollow Knight Silksong.exe 同一层）。
+自己装前置插件时，每个包在 BepInEx\plugins 里建一个文件夹，把包里最外层的 dll 和 plugins 文件夹里的东西都放进去
+（例如 DataManager：Silksong.DataManager.dll 和 languages 文件夹放在一起）。
 装好以后是：BepInEx\plugins\Godhome\Godhome.dll（旁边有 data、languages 两个文件夹）。
 用 r2modman 等管理器的：先在管理器里装好前置，再把 BepInEx\plugins\Godhome 整个文件夹放进那个配置的 BepInEx\plugins。
 
 【开始玩】
-主菜单 → 选一个空的存档槽 → “选择模式”里选「织忆圣所」。
+主菜单 → 选一个空的存档槽 → “模式选择”里选「织忆圣所」。
 这是单独的神居存档：一开始就有全部能力、工具和纹章，重温每一位 Boss、挑战万神殿。普通存档不受影响。
 走到 Boss 雕像或万神殿的门前按交互（上），选一档难度开打。
 第五个万神殿要先通关前四个才开。
@@ -92,7 +94,10 @@ the mod builds its own sanctum from Silksong's assets.
 
 Manual install
 Install BepInEx 5 and the two dependencies first, then merge the BepInEx folder from this archive into
-the game folder (next to Hollow Knight Silksong.exe). You should end up with
+the game folder (next to Hollow Knight Silksong.exe). When installing a dependency by hand, give it its
+own folder in BepInEx\plugins and put both the DLLs at the top of its package and the contents of its
+plugins folder there (for DataManager: Silksong.DataManager.dll together with the languages folder).
+You should end up with
 BepInEx\plugins\Godhome\Godhome.dll (plus the data and languages folders).
 With r2modman or another manager: install the dependencies there, then copy the whole
 BepInEx\plugins\Godhome folder into that profile's BepInEx\plugins.

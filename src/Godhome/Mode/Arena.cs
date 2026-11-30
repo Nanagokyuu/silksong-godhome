@@ -1232,14 +1232,18 @@ internal static class Arena
     /// <summary>
     /// 进场后的输入兜底（0.10.8，PR #2）：人还在进场定位时 HeroController.AcceptInput 会提前返回，
     /// 之后没有人再调，人就一直不接输入。进场最多看 12 秒：人站在地上、没有任何东西收着操作
-    /// （转场、演出、输入锁、长椅、物品栏、交互、暂停都不算），却连续 0.1 秒不接输入，就调一次 AcceptInput，记一条日志。
-    /// 输入正常保持 2 秒就收工。和 Hk1Lobby.ReleaseHero（万神殿第一场，0.10.6）、ArenaEntryMotionPatch（带着移动状态进场）
+    /// （转场、演出、输入锁、长椅、物品栏、交互、暂停都不算），却连续 0.5 秒不接输入，就调一次 AcceptInput，记一条日志。
+    /// 和 Hk1Lobby.ReleaseHero（万神殿第一场，0.10.6）、ArenaEntryMotionPatch（带着移动状态进场）
     /// 管的是不同的原因，这里是最后一道：只在别人都不收操作时才动，不抢 Boss 开场演出的控制。
+    /// 0.10.9：人在位以后接过输入（累计 0.3 秒，跳着也算）就收工：进场那一下没卡住，之后再不接输入都是游戏自己的动作。
+    /// 以前要站在地上连续接 2 秒输入才收工，一直跳就一直看着，受击后坐、重落地、缚丝这些正常的短暂不接输入会被当成卡住，
+    /// 提前把操作还给玩家。这几种状态现在也不算卡住。计时用 SteadyDelta（时钟一帧跳一大截时不算把 12 秒用完）。
     /// </summary>
     private static IEnumerator RestoreEntryInput(GameManager gm, HeroController hero, Func<bool> same)
     {
-        float entryTime = 0f, readyTime = 0f, inputOffTime = 0f;
-        while (same() && entryTime < 12f && readyTime < 2f)
+        float entryTime = 0f, acceptedTime = 0f, inputOffTime = 0f;
+        // 12 秒截止前已经开始判“卡住”的，给足那 0.5 秒再收工（Codex 审查 0.10.9）。
+        while (same() && (entryTime < 12f || (inputOffTime > 0f && entryTime < 12.5f)) && acceptedTime < 0.3f)
         {
             yield return null;
             if (!same())
@@ -1252,20 +1256,30 @@ internal static class Arena
                 inputOffTime = 0f;
                 continue;
             }
-            entryTime += Time.unscaledDeltaTime;
+            float dt = ModeController.SteadyDelta;
+            entryTime += dt;
+            // 只有真能操作的帧才算接过输入（Codex 审查 0.10.9）：输入锁、交出控制、演出移动时不算。跳在空中也算。
+            if (hero.isHeroInPosition && hero.acceptingInput && !c.transitioning && !gm.IsInSceneTransition
+                && !hero.controlReqlinquished && !hero.IsInputBlocked() && !c.isInCutsceneMovement)
+            {
+                acceptedTime += dt;
+                inputOffTime = 0f;
+                continue;
+            }
             if (!hero.isHeroInPosition || !c.onGround || c.transitioning || c.dead || c.hazardDeath || c.hazardRespawning
+                || c.recoiling || c.recoilFrozen || c.isBinding || hero.IsHardLanding()
                 || hero.transitionState != GlobalEnums.HeroTransitionState.WAITING_TO_TRANSITION || gm.IsInSceneTransition
                 || gm.RespawningHero || gm.GameState != GlobalEnums.GameState.PLAYING
                 || c.isInCutsceneMovement || hero.controlReqlinquished || !hero.HasAnimationControl || hero.IsInputBlocked()
                 || gm.playerData.disablePause || gm.playerData.atBench || gm.playerData.isInventoryOpen
                 || InteractManager.BlockingInteractable != null || Hk1Lobby.InteractionBlocked)
             {
-                readyTime = inputOffTime = 0f;
+                inputOffTime = 0f;
                 continue;
             }
-            readyTime = hero.acceptingInput ? readyTime + Time.unscaledDeltaTime : 0f;
-            inputOffTime = hero.acceptingInput ? 0f : inputOffTime + Time.unscaledDeltaTime;
-            if (inputOffTime >= 0.1f)
+            // 走到这里：人在位、站在地上、没有东西收着操作，却不接输入。
+            inputOffTime += dt;
+            if (inputOffTime >= 0.5f)
             {
                 hero.AcceptInput();
                 GodhomePlugin.Log.LogInfo($"[Godhome] 恢复战场入场操作 / restored arena entry input in {gm.GetSceneNameString()}");
@@ -1303,7 +1317,7 @@ internal static class Arena
             yield return null;
             if (!Paused())
             {
-                waitedPos += Time.unscaledDeltaTime;
+                waitedPos += ModeController.SteadyDelta;
             }
         }
         yield return new WaitForFixedUpdate();
@@ -1372,13 +1386,16 @@ internal static class Arena
             // 只数没暂停的时间（第二轮 #6）：暂停时物理帧不走，第一轮补发也不会做。做完、出错、等不到都分开记。
             int scan = 0;
             host.StartCoroutine(FsmEnters(b, heroCol, same, ok => scan = ok ? 1 : -1));
+            // 至少等过 3 个没暂停的帧再算超时（Codex 审查 0.10.9）：一帧长到 1 秒时，FsmEnters 还没等到下一个物理帧就被当成等不到。
             float waited = 0f;
-            while (scan == 0 && same() && waited < 1f)
+            int frames = 0;
+            while (scan == 0 && same() && (waited < 1f || frames < 3))
             {
                 yield return null;
                 if (!Paused())
                 {
-                    waited += Time.unscaledDeltaTime;
+                    waited += ModeController.SteadyDelta;
+                    frames++;
                 }
             }
             if (scan != 1 && same())
@@ -1682,7 +1699,8 @@ internal static class Arena
         if (enteredAt > 0f)
         {
             // 只数没暂停的时间（Codex 审查 0.9.0 #7）：暂停超过 ControllerWait 秒再继续，不算附加场景没加载。
-            sinceEntered += Time.unscaledDeltaTime;
+            // 时钟一帧跳一大截时只算 ClockJumpCap（0.10.9）：附加场景加载时正好卡一下，不算等过了 ControllerWait。
+            sinceEntered += ModeController.SteadyDelta;
         }
         if (Controller == null && enteredAt > 0f && !controllerLate && sinceEntered > ControllerWait)
         {

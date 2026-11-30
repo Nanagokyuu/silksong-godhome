@@ -37,10 +37,6 @@ internal static class Hk1Tour
 
     internal static IEnumerator Run(DebugTools host)
     {
-        Running = true;
-        // 0.10.6：玩家一到四门都通关后从前厅顶上跳上去不切场景。巡视期间当第五扇门开着（之后重新加载的前厅里 top2 才在），
-        // 走玩家那条路。锁着时的样子以前各次巡视都查过（hk1tour-20261127_030830 等）。
-        Hk1Doors.DebugFinalOpen = true;
         string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         string dir = Path.Combine(Paths.BepInExRootPath, "Godhome", "shots", "hk1-" + stamp);
         Directory.CreateDirectory(dir);
@@ -48,6 +44,11 @@ internal static class Hk1Tour
         // 每一步都马上写进报告（协程里抛了异常 finally 不会跑，报告也要留得下来）。
         string report = Path.Combine(Paths.BepInExRootPath, "Godhome", $"hk1tour-{stamp}.md");
         File.WriteAllText(report, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
+        // 建目录、写报告都成了再打开这两个开关（0.10.9）：以前开关先开，写报告出错时巡视没开始，第五扇门却一直当开着。
+        Running = true;
+        // 0.10.6：玩家一到四门都通关后从前厅顶上跳上去不切场景。巡视期间当第五扇门开着（之后重新加载的前厅里 top2 才在），
+        // 走玩家那条路。锁着时的样子以前各次巡视都查过（hk1tour-20261127_030830 等）。
+        Hk1Doors.DebugFinalOpen = true;
         int fails = 0;
         bool completed = false;
         GameManager gm0 = GameManager.instance;

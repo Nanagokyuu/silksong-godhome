@@ -91,6 +91,13 @@ internal static class Hk1Hall
     /// <summary>手办屋内仍有石像待雕；不影响移动和挑战。</summary>
     internal static bool Carving { get; private set; }
 
+    /// <summary>
+    /// 这次启动游戏以来，手办屋的雕刻（CarveRoutine）有没有完整跑完过一次（0.10.9）。没跑完就离屋的，下次进屋再跑：
+    /// 有的版本（兽蝇 2、蕾丝 2、颅骨暴君入侵）先用的是和一形态共用的后备图，CarvedStatue 已经不是 null，
+    /// 只看它会以为都雕好了，专用的动作帧就一直不补雕（要等下次启动游戏）。
+    /// </summary>
+    private static bool carveFinished;
+
     internal static string Note { get; private set; } = "";
 
     internal static IEnumerable<Slot> Slots => slots.Values;
@@ -300,8 +307,8 @@ internal static class Hk1Hall
         }
         Note = $"前作手办屋 / hk1 hall: 雕像 / statues {n}，拉杆 / levers {levers}，已有石像 / carved art {art}";
         GodhomePlugin.Log.LogInfo($"[Godhome] {Note}{(noArt.Count > 0 ? "；还要雕 / to carve: " + string.Join(", ", noArt) : "")}");
-        // 上次可能在拉杆的第三个形态准备好之前就离开，进屋时要补齐。
-        Carving = noArt.Count > 0 || slots.Values.Any(s =>
+        // 上次可能在拉杆的第三个形态准备好之前就离开，进屋时要补齐；上次雕到一半就离屋的也要接着雕（见 carveFinished）。
+        Carving = noArt.Count > 0 || !carveFinished || slots.Values.Any(s =>
             s.Def.Variants.Any(v => Sanctum.CarvedStatue(v) == null));
     }
 
@@ -387,6 +394,11 @@ internal static class Hk1Hall
     private static SpriteRenderer StandardPlinth(BossStatue statue, SpriteRenderer template)
     {
         Transform holder = statue.transform.Find("Base");
+        if (holder == null)
+        {
+            // 调用处 catch 后记错误、这尊不布置；这里给一句看得懂的原因。
+            throw new InvalidOperationException($"雕像 {statue.name} 没有 Base / statue has no Base");
+        }
         if (template.transform.parent == holder)
         {
             return template;
@@ -405,9 +417,9 @@ internal static class Hk1Hall
         SpriteRenderer plinth = Object.Instantiate(template, holder, false);
         plinth.name = "Godhome Plinth";
         Transform plaque = holder.Find("Plaque");
-        if (plaque != null)
+        Transform? regular = template.transform.parent != null ? template.transform.parent.Find("Plaque") : null;
+        if (plaque != null && regular != null)
         {
-            Transform regular = template.transform.parent.Find("Plaque");
             plaque.localPosition = regular.localPosition;
             plaque.localScale = regular.localScale;
             plaque.gameObject.SetActive(true);
@@ -772,6 +784,8 @@ internal static class Hk1Hall
 
     private static IEnumerator CarveRoutine(int t)
     {
+        // 每一轮开始先清掉（Codex 审查 0.10.9）：回标题会清空内存里的石像，上一轮完整雕完的标记不能带到这一轮。
+        carveFinished = false;
         try
         {
             yield return null;
@@ -784,6 +798,7 @@ internal static class Hk1Hall
             {
                 yield break;
             }
+            carveFinished = true;
             var missing = slots.Values.Where(s => !Paint(s)).ToList();
             GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋：石像雕好 / hk1 hall: statues carved, {slots.Count - missing.Count}/{slots.Count}");
             foreach (Slot s in missing)

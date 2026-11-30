@@ -2,6 +2,28 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.10.9 (2026-11-30)
+
+One-click installer fix, plus small fixes from the 0.10.8 review. Saves need no changes.
+
+- **The one-click installer works on a fresh install again.** Since 0.10.4 it stopped with "DataManager was not installed" on a PC that never had DataManager: that package keeps its DLL at the top level next to a `plugins/languages` folder, and only the folder was copied. If you got around it by placing the DLL by hand, nothing to do.
+- **Pantheon times no longer include a stalled load.** When the game freezes for a while during a load (for example after switching windows), that time is no longer added to the pantheon time and best record, and a fight time can no longer come out negative.
+- **A stall while a boss's extra scene loads no longer sends you back to the lobby** with an arena error. The other waits (results screen, HUD, hub bench) ignore such stalls too.
+- **The arena entry input fallback only steps in when Hornet never gets control after entering.** It no longer cuts short a hit recoil, a Bind or a hard landing in the first seconds of a fight.
+- **Hall of Gods (Hollow Knight Godhome):** if you leave the workshop before every statue is carved on the first visit, carving resumes on the next visit, so second-form statues get their own art instead of keeping the first form's.
+- The four binding descriptions use the same wording. The installer and readme call the new-game menu "模式选择", as the game does.
+- Small robustness fixes: the roof lever and platform, statue pedestals, the rest bench, and boss intro input locks are released before a rest stop.
+
+一键安装修复，以及 0.10.8 审查里的几处小修。存档不用动。
+
+- **一键安装在全新电脑上又能装完了。** 0.10.4 起，没装过 DataManager 的电脑会停在“DataManager 没装上”：这个包的 dll 放在最外层，旁边还有一个 `plugins/languages` 文件夹，以前只复制了那个文件夹。手动放过 dll 绕过去的，不用再动。
+- **万神殿用时不再算进加载时卡住的时间。** 加载时游戏卡了一阵（例如切了窗口），这段不再加进万神殿用时和最佳纪录；单场用时也不会再是负数。
+- **Boss 的附加场景加载时卡一下，不再报场地出错回大厅。** 结算、HUD、大厅长椅的等待也一样不算这种卡顿。
+- **进场后的操作兜底只在大黄蜂进场后一直拿不到操作时才出手**，不再打断开战头几秒里的受击后坐、缚丝和重落地。
+- **前作神居手办屋**：第一次进屋没等石像雕完就离开的，下次进屋接着雕，第二形态的雕像会换成自己的石像，不再一直用一形态的。
+- 四种束缚的说明统一了写法。安装脚本和说明里的“选择模式”改成游戏里实际显示的“模式选择”。
+- 几处健壮性小修：屋顶拉杆和平台、雕像台座、休息点长椅；去休息点前还掉 Boss 开场演出的输入锁。
+
 ## 0.10.8 (2026-11-30)
 
 Pantheon routes, boss health and bindings reworked; arena, rest stop and Hall of Gods fixes. Based on a community contribution (PR #2 by TwilightLZH). Saves need no changes; earlier pantheon records carry over to the new routes.
