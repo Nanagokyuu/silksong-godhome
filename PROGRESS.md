@@ -1629,10 +1629,66 @@ DataManager 1.2.2 的包根目录放 dll，另有 `plugins/languages/`；Install
   - 两轮都没有模组自己的报错和异常；警告和 0.10.8 的 r14 同一类（进场落点检查、特殊死亡提示、屋顶黑幕补淡入、前作大厅补接输入）。
     槽 3 每次还原 0 不一致，槽 1/2/4 没变，配置是原来的。两轮都没碰上时钟跳变，进场输入兜底也没触发。
 
+#### 0.10.9 发布（11-30 19:25）
+
+你的话：“修好并发布”。
+
+- 发布包从干净的 06ce0f22 打（t_deploy，同时装进测试游戏）：423919 字节，SHA-256 `26644968973EFEC89EAAFEE14ACECF76B2DA3610984C61F84314A3904271641B`，
+  留底 `builds\release-v0.10.9\`。上面第二轮自检（chain2）用的就是它。
+- 公开仓库：导出 `<工作目录>\tmp\export-0.10.9`（来自 cb3d2c06，161 个文件，扫描干净），复制有变化的 15 个文件，没有新增和删除，
+  没放 `.github/workflows/thunderstore.yml`。PROGRESS.md 这次也带上了上一轮“0.10.8 发布”那一节。
+  提交 ee21042（passionsugar 的 noreply，没有 Co-Authored-By），快进推到 main：`ff80b7e..ee21042`（<桌面账户> 会话的 gh 登录，经 mcp.ps1）。
+- Release v0.10.9：Latest，tag 在 ee210426，附件从公开地址下载回来 SHA 一致。说明 `<工作目录>\tmp\notes-0.10.9.md`，公开提交说明 `<工作目录>\tmp\msg_pub9.txt`。
+  release9.ps1 在 <桌面账户> 会话里跑到 30 秒被 Windows-MCP 超时截断，推送和建 Release 已经完成，下载核对改在 <开发账户> 上做。
+- Thunderstore 没碰。私有仓库没有推送。PR #2 没动。
+
 #### 还没测到的
 
 - 时钟跳变相关的几处改动没有实际触发过（这两轮没跳）；进场输入兜底真正出手的情况也没触发过。都是看代码和 Codex 审查。
 - 第十四轮列的还在：灵丝束缚实际少回一格血、没有前作时的路径、手打手感。
+
+### 第十六轮：没装前作时标题菜单出不来，0.11.0（2026-12-01，Claude）
+
+你的话：“如果没装前作的话打开后会变成这样然后就是图二的问题看看是怎么回事 修复一下bug”，后来又说“改变成0.11了吧”。
+图一是标题画面只有标志、菜单没出来；图二是玩家的评论：安装显示全部装好，“模式选择”里只有经典和钢铁之魂。
+
+#### 复现和原因
+
+- 测试游戏里把 `jakobhellermann-UnitySceneRepacker` 挪到 `<工作目录>\tmp\r16\aside`，模拟没有前作的电脑（没有前作时安装脚本不装它），关调试启动：
+  90 秒日志 20MB（`<工作目录>\tmp\r16\nohk1b`）。
+  - 先是 `TypeLoadException: Could not load type of field 'Godhome.Hk1Probe+<>c__DisplayClass8_0:assets'`（缺 UnitySceneRepacker.Addressables）。
+    游戏自己会扫描全部类型：MenuStyles.Awake → NestedFadeGroup.AddMissingBridgeComponents 的 GetTypes，以及 Json 的 UnityConverterInitializer。
+    扫描出错后，GameManager.SetupGameRefs 空引用，输入模块和 CameraController 每帧空引用（8 万多条），标题菜单出不来。
+  - 根源：Hk1Probe.Run 的 lambda 和两个迭代器里用了 RepackedAssets / RepackedScene，编译器把它们变成了生成类的字段。
+    `scripts\check-soft-deps.ps1` 在 0.10.9 发布包里查出 6 处：
+    闭包的 assets、闭包方法的返回值、`<Run>d__8` 的 reqs 和枚举器、`<Native>d__9.rs`、Native 的参数。
+  - 影响范围：探针是 11-24 加的，之后所有公开版本，只要没装 Repacker 都会这样。测试机一直装着 Repacker，自检碰不到（第十四、十五轮都记了“没有前作时的路径没测”）。
+    0.10.4–0.10.8 的一键安装在全新电脑上漏装 DataManager，插件整个被跳过，所以反而只是“模式选择”里没有织忆圣所（图二多半是这个，没有玩家的日志，只是推断）。
+    0.10.9 修好了 DataManager，没有前作的玩家就碰上了图一。
+- 测试脚本的一个旧问题：`t_cloudguard.ps1` 在“最后两份 json 一样”的分支里用了 <开发账户> 的用户目录，存档其实在 <桌面账户> 下面。
+  这次连着几次没起游戏的 t_final 正好走到这个分支，t_launch 中断。已改用 `$Godhome.Saves`，原文件留了 `.bak-20261130`。
+  另外，第一次复现时我没等进程出现就跑了 t_final：游戏晚了约 2 分钟才起来，起来时 Repacker 已经放回去了。
+  后来进程起来就关掉，配置复原，槽 1/2/4 核对没变；之后的脚本都等进程出现再计时。
+
+#### 修复（96c04477）
+
+- Hk1Probe：迭代器、lambda、元组表里只放 object。Repacker 的类型只出现在六个 NoInlining 方法的方法体里，签名里也不带。
+- GodhomePlugin.CheckTypesLoad：加载时先扫一遍自己的类型，加载不了就在日志里写明是哪个，方便从玩家的日志里查。
+- `scripts\check-soft-deps.ps1`，由 package.ps1 在构建后调用：用 BepInEx 自带的 Mono.Cecil 查字段、基类、接口和方法签名（含泛型参数），
+  只要出现 UnitySceneRepacker 的类型就让打包失败。0.10.9 的 dll 查出 6 处，新构建 0 处。
+- 版本号 0.11.0，CHANGELOG。
+
+#### 实测（槽 3，每次之后还原槽 3、核对槽 1/2/4、还原配置）
+
+- 没有 Repacker：
+  - 0.10.10 构建（只是版本号不同，代码一样，`<工作目录>\tmp\r16\chain`）：关调试启动，日志 3KB，没有类型加载错误；
+    p1 读档进织忆圣所，12/12。这是第一次实测“没有前作时的路径”（本作长椅当休息点）。
+  - 0.11.0（`<工作目录>\tmp\r16\chain-nohk1`）：关调试启动，日志 3KB，干净。
+- 有 Repacker（`<工作目录>\tmp\r16\chain-hk1`）：0.11.0 的 p1 12/12（前作神居、前作温泉休息点、连战转场特效），巡视全部通过（石像 43/43）。
+- 测试用的包是从 582db85d 加未提交的改动打的：0.11.0，SHA-256 `2AB62D1EA4F5502B900FAC86F3DEE41B776DC4CAB71CFFE747149506AAAEB988`。
+  代码和 96c04477 一样。要发布的话，从干净的提交重新打一次。
+- 报错和警告的种类和 0.10.9 的 chain2 一样（CP3 表、GameObject 正在激活、进场落点检查、PlayerData 字段）。模组自己没有新的报错。
+- 没测到：新建存档时的“模式选择”菜单（要清空槽 3、录宣传片的那一套），以及 Debug.Hk1Probe 探针本身（只在调试时用，这次改的就是它）。
 
 ## 万神殿（2026-11-23，插件 0.8.0）
 

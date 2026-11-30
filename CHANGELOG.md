@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.11.0 (2026-12-01)
+
+Fix for PCs without Hollow Knight. Saves need no changes.
+
+- **The title screen no longer gets stuck when Hollow Knight is not installed.** Without Hollow Knight the installer skips UnitySceneRepacker, and with 0.10.9 and earlier the title then showed only the logo and the menu never came up. A debug-only part of the mod referenced UnitySceneRepacker types in a way that made the game's own startup scan of all types fail without that plugin. PCs with Hollow Knight installed were not affected.
+- If "模式选择" shows only Classic and Steel Soul, with no Loom of Recollection, the mod did not load. A fresh install with the 0.10.4–0.10.8 one-click installer left DataManager missing (fixed in 0.10.9): run this version's install.bat again.
+- Packaging now checks the built plugin for such references, and if any plugin type fails to load, the log names it.
+
+没装前作的电脑上的修复。存档不用动。
+
+- **没装前作《空洞骑士》时，标题画面不会再卡住。** 没有前作时安装脚本不装 UnitySceneRepacker。0.10.9 及以前，这时标题画面只有标志，菜单一直出不来：模组里一段调试用的代码引用了 UnitySceneRepacker 的类型，缺了这个插件，游戏启动时扫描全部类型就会出错。装了前作的电脑不受影响。
+- 新建存档的“模式选择”里只有“经典”和“钢铁之魂”、没有“织忆圣所”，说明模组没加载上。用 0.10.4–0.10.8 的一键安装在全新电脑上装的，DataManager 没装上（0.10.9 已修）：用这一版的 install.bat 再装一遍。
+- 打包时会检查插件里有没有这类引用；插件里万一有类型加载不了，日志会写明是哪个。
+
 ## 0.10.9 (2026-11-30)
 
 One-click installer fix, plus small fixes from the 0.10.8 review. Saves need no changes.

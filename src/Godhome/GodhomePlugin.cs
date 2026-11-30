@@ -42,6 +42,7 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
         Log = Logger;
         PluginDir = Path.GetDirectoryName(Info.Location) ?? Paths.PluginPath;
         GodhomeConfig.Bind(Config);
+        CheckTypesLoad();
         // 试验：前作场景的脚本改绑要在第一次打包前登记（UnitySceneRepacker 的要求）。
         Hk1Gate.EarlyInit();
         BossCatalog.Load(Path.Combine(PluginDir, "data", "bosses.json"));
@@ -57,6 +58,31 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
         gameObject.AddComponent<DebugTools>();
         Probe.Install(gameObject);
         Log.LogInfo($"[Godhome] {Name} {Version} loaded / 已加载：{BossCatalog.All.Count} 个 Boss，调试模式 / debug = {GodhomeConfig.DebugMode.Value}");
+    }
+
+    /// <summary>
+    /// 插件里的类型要在没装 UnitySceneRepacker（软依赖）时也全部加载得了：游戏自己会扫描所有程序集的全部类型（菜单样式、Json 转换器），
+    /// 有一个加载不了，游戏的管理器就初始化失败，标题菜单出不来（0.10.9 及以前没装前作的玩家都会碰上）。
+    /// 这里先扫一遍，加载不了就在日志里写清楚是哪个类型，方便从玩家的日志里查。
+    /// </summary>
+    private static void CheckTypesLoad()
+    {
+        try
+        {
+            typeof(GodhomePlugin).Assembly.GetTypes();
+        }
+        catch (System.Reflection.ReflectionTypeLoadException e)
+        {
+            var why = new List<string>();
+            foreach (Exception? x in e.LoaderExceptions)
+            {
+                if (x != null && !why.Contains(x.Message) && why.Count < 5)
+                {
+                    why.Add(x.Message);
+                }
+            }
+            Log.LogError("[Godhome] 插件里有类型加载不了，游戏的标题菜单可能出不来 / some plugin types failed to load; the title menu may break: " + string.Join(" | ", why));
+        }
     }
 
     /// <summary>只给调试用的补丁（录宣传片的输入、画面比例，淡入的追踪）。调试关着时不打（审查）：每帧的输入更新上不挂东西，

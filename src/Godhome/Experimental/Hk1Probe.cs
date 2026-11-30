@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using BepInEx;
@@ -107,7 +108,8 @@ internal static class Hk1Probe
         }
         Application.logMessageReceivedThreaded += OnLog;
         var hidden = new List<Component>();
-        RepackedAssets? assets = null;
+        // 迭代器里的变量会变成编译器生成类的字段：这里只能放 object，UnitySceneRepacker 的类型只在下面的 NoInlining 方法里出现（见 OpenAssets）。
+        object? assets = null;
         int k = 0;
         try
         {
@@ -140,11 +142,15 @@ internal static class Hk1Probe
             Log($"方式 / mode: {mode}（叠加 / additive={additive}，原生转场 / native={native}）");
             // 用自己的缓存名，不和正式导入（Hk1Assets.PackName）共用（Codex 审计 0.10.3 D05）：UnitySceneRepacker 按缓存目录 + 名字
             // 决定请求表、包和目录文件，两边请求的场景不同，共用一个名字会互相重写对方的缓存。
-            assets = UnitySceneRepackerPlugin.RepackedAssets(game, Hk1Assets.PackName + "-probe");
-            var reqs = entries.Select(e => (e.Name, e.Gate, Scene: assets.RequestScene(e.Name))).ToList();
+            assets = OpenAssets(game, Hk1Assets.PackName + "-probe");
+            var reqs = new List<(string Name, string Gate, object Scene)>();
+            foreach ((string Name, string Gate) e in entries)
+            {
+                reqs.Add((e.Name, e.Gate, RequestScene(assets, e.Name)));
+            }
             var sw = Stopwatch.StartNew();
-            assets.Prepare();
-            foreach ((string name, string _, RepackedScene rs) in reqs)
+            PrepareAssets(assets);
+            foreach ((string name, string _, object rs) in reqs)
             {
                 if (!additive)
                 {
@@ -159,7 +165,7 @@ internal static class Hk1Probe
                 AsyncOperationHandle<SceneInstance> h;
                 try
                 {
-                    h = rs.Load(LoadSceneMode.Additive);
+                    h = LoadScene(rs, LoadSceneMode.Additive);
                 }
                 catch (Exception e)
                 {
@@ -224,7 +230,7 @@ internal static class Hk1Probe
                 }
                 Log($"{name}: 卸掉 / unloaded: loaded={sc.isLoaded}");
             }
-            foreach ((string name, string gate, RepackedScene rs) in reqs)
+            foreach ((string name, string gate, object rs) in reqs)
             {
                 if (!native)
                 {
@@ -244,7 +250,10 @@ internal static class Hk1Probe
             Hk1Gate.NativeScene = null;
             Application.logMessageReceivedThreaded -= OnLog;
             Unhide(hidden);
-            assets?.Dispose();
+            if (assets != null)
+            {
+                DisposeAssets(assets);
+            }
             Running = false;
             string report = Path.Combine(Paths.BepInExRootPath, "Godhome", $"hk1probe-{stamp}.md");
             File.WriteAllText(report, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
@@ -262,14 +271,14 @@ internal static class Hk1Probe
     /// 原生转场：把重新打包的场景位置（IResourceLocation）交给游戏自己的转场（SceneLoadInfo.SceneResourceLocation），
     /// 从 gate 门进去，看游戏能不能像进自己的场景一样进前作的场景（镜头、地块图、入口门、场景管理器）；走几个点截图；再回大厅。
     /// </summary>
-    private static IEnumerator Native(string name, string gate, RepackedScene rs, string dir, HeroController hero, Action<string> log, Func<int> next)
+    private static IEnumerator Native(string name, string gate, object rs, string dir, HeroController hero, Action<string> log, Func<int> next)
     {
         GameManager gm = GameManager.instance;
         ModeController? mc = ModeController.Instance;
         UnityEngine.ResourceManagement.ResourceLocations.IResourceLocation? loc = null;
         try
         {
-            loc = rs.Locate();
+            loc = LocateScene(rs);
         }
         catch (Exception e)
         {
@@ -348,6 +357,27 @@ internal static class Hk1Probe
         log($"{name}: 回到大厅 / back: state={mc.State} scene={gm.GetSceneNameString()} 圣所 / sanctum built={Sanctum.Built} 前作场景还在 / hk1 scene still loaded={SceneManager.GetSceneByName(name).isLoaded}");
         yield return new WaitForSecondsRealtime(1f);
     }
+
+    // 这个类里只有下面几个方法用 UnitySceneRepacker 的类型：都不内联，签名里只用 object，只在插件装了时才调用。
+    // 迭代器、lambda、元组表里不能出现它的类型：编译器会把它们变成类的字段，没装插件时这些类加载不了，
+    // 游戏自己扫描全部类型（菜单样式、Json 转换器）跟着出错，标题菜单整个出不来（0.11.0 修好；以前探针的 lambda 里有 RepackedAssets）。
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object OpenAssets(string game, string name) => UnitySceneRepackerPlugin.RepackedAssets(game, name);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object RequestScene(object assets, string scene) => ((RepackedAssets)assets).RequestScene(scene);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PrepareAssets(object assets) => ((RepackedAssets)assets).Prepare();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void DisposeAssets(object assets) => ((RepackedAssets)assets).Dispose();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static AsyncOperationHandle<SceneInstance> LoadScene(object scene, LoadSceneMode mode) => ((RepackedScene)scene).Load(mode);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static UnityEngine.ResourceManagement.ResourceLocations.IResourceLocation LocateScene(object scene) => ((RepackedScene)scene).Locate();
 
     private static IEnumerable<GameObject> Roots(Scene sc) => sc.IsValid() && sc.isLoaded ? sc.GetRootGameObjects() : Enumerable.Empty<GameObject>();
 

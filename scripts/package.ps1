@@ -17,6 +17,9 @@ try {
     $built = Join-Path $buildOut 'local-Godhome'
     $dll = Join-Path $built 'Godhome.dll'
     if (-not (Test-Path $dll)) { throw "[Godhome] 没有构建出 $dll" }
+    # 没装前作的玩家没有 UnitySceneRepacker：插件里有类型带着它的类型时，标题菜单会出不来（0.10.9 及以前），这里挡住。
+    "---- 软依赖检查 / soft dependency check"
+    & "$PSScriptRoot\check-soft-deps.ps1" -Dll $dll
     $ver = (Get-Item $dll).VersionInfo.FileVersion -replace '^(\d+\.\d+\.\d+).*$', '$1'
     $commit = (git rev-parse --short HEAD).Trim()
     $dirty = [bool](git status --porcelain)
