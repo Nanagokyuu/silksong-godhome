@@ -49,8 +49,8 @@ internal sealed class BindingParams
     /// <summary>织针束缚下织针最高几级（PlayerData.nailUpgrades，0–4；2 级的伤害是 13）。</summary>
     public int NeedleMaxLevel = 2;
 
-    /// <summary>面具束缚下最多几格血。</summary>
-    public int MaxMasks = 5;
+    /// <summary>面具束缚下最多几格血（照前作 4 格；0.10.7–0.11.0 是 5 格，0.12.0 改回 4）。</summary>
+    public int MaxMasks = 4;
 
     /// <summary>灵丝束缚下丝轴最多几格。</summary>
     public int MaxSilk = 9;
@@ -92,7 +92,7 @@ internal static class PantheonCatalog
             Bindings = new BindingParams
             {
                 NeedleMaxLevel = Mathf.Clamp(Int(bj["needleMaxLevel"]) ?? 2, 0, 4),
-                MaxMasks = Mathf.Clamp(Int(bj["maxMasks"]) ?? 5, 1, 20),
+                MaxMasks = Mathf.Clamp(Int(bj["maxMasks"]) ?? 4, 1, 20),
                 MaxSilk = Mathf.Clamp(Int(bj["maxSilk"]) ?? 9, 1, 99),
             };
         }

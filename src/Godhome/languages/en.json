@@ -52,5 +52,5 @@
     "BIND_DESC_NEEDLE":  "Caps the Needle at upgrade level {0} for this Pantheon run",
     "BIND_DESC_MASK":  "Caps your masks at {0} for this Pantheon run",
     "BIND_DESC_TOOLS":  "Every tool falls silent for this Pantheon run",
-    "BIND_DESC_SILK":  "The spool holds up to {0} silk. Bind heals 2 masks. Multibinder heals 1, then 2"
+    "BIND_DESC_SILK":  "Caps your spool at {0} silk for this Pantheon run"
 }

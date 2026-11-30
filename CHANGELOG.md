@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.0 (2026-12-01)
+
+Bindings back to their earlier values. Saves need no changes; pantheon records carry over.
+
+- **Silk binding no longer reduces healing.** Bind heals 3 masks again (Multibinder 2 + 2), and Beast and Witch crest heal caps are back to normal. Silk binding only caps the spool at 9 silk, as before 0.10.8.
+- **Mask binding caps masks at 4 again** (it was 5 since 0.10.7).
+- The silk binding description on the pantheon doors no longer mentions healing.
+
+束缚改回原来的数值。存档不用动，万神殿纪录照常保留。
+
+- **灵丝束缚不再减少回血。** 缚丝又回 3 格（多重缚丝器 2 + 2），兽类、巫类纹章的命中回血上限也恢复原样。灵丝束缚只把丝轴压到 9 格，和 0.10.8 以前一样。
+- **面具束缚改回最多 4 格**（0.10.7 起是 5 格）。
+- 万神殿门上灵丝束缚的说明去掉了回血的内容。
+
 ## 0.11.0 (2026-12-01)
 
 Fix for PCs without Hollow Knight. Saves need no changes.

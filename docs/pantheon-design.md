@@ -18,7 +18,7 @@
 - **门的样子**按完成情况变化（`BossDoorCompletionStates`）：完成、全束缚、无伤各有装饰。第五扇门在前四扇都完成前被笼子关着（`BossDoorCage`）。
 - **四种束缚**：
   - 骨钉：伤害封顶 13，已经低于封顶就打八折。
-  - 外壳：最多 5 格血（前作 4 格；丝之歌一次扣两格的攻击多，0.10.6 实测反馈改成 5）。
+  - 外壳：最多 4 格血。
   - 护符：全部卸下。
   - 灵魂：灵魂上限压到一格法术、没有备用灵魂。
 
@@ -52,11 +52,11 @@
 | 前作 | 本作 | 效果（0.10.8） | 做法 |
 |---|---|---|---|
 | 骨钉 | 织针束缚 | 织针在连战中至多二级，普通针击和依赖织针的丝技都按实际等级结算 | 临时限制实时 `PlayerData.nailUpgrades`，每次换场恢复快照后重新套用，退出时恢复原等级 |
-| 外壳 | 面具束缚 | 最多 5 格血（原来照前作“比起始少一格”是 4 格；丝之歌一次扣两格的攻击多，4 格挨两下就死，0.10.6 实测反馈改成 5） | `PlayerData.CurrentMaxHealth` 自己会看 `BoundShell`：补丁 `BoundShell` / `BoundMaxHealth` |
+| 外壳 | 面具束缚 | 最多 4 格血（照前作。0.10.7–0.11.0 因为丝之歌一次扣两格的攻击多改成过 5 格，0.12.0 改回 4） | `PlayerData.CurrentMaxHealth` 自己会看 `BoundShell`：补丁 `BoundShell` / `BoundMaxHealth` |
 | 护符 | 工具束缚 | 所有工具（红、蓝、黄）都不算装备，纹章不动；存档里的装备不改 | 补丁 `ToolItemManager.IsToolEquipped`（两个重载） |
-| 灵魂 | 灵丝束缚 | 丝上限压到 9（刚够一次缚丝回血） | 补丁 `PlayerData.CurrentSilkMaxBasic` / `CurrentSilkMax` |
+| 灵魂 | 灵丝束缚 | 丝上限压到 9（刚够一次缚丝回血）。缚丝照常回血：0.10.8–0.11.0 少回一格（普通 3 → 2），0.12.0 改回 | 补丁 `PlayerData.CurrentSilkMaxBasic` / `CurrentSilkMax` |
 
-参数在 `data/pantheons.json` 的 `bindings` 里（needleMaxLevel 2、maxMasks 5、maxSilk 9）。束缚只在连战期间生效，结束、作废、回标题都会解开。
+参数在 `data/pantheons.json` 的 `bindings` 里（needleMaxLevel 2、maxMasks 4、maxSilk 9）。束缚只在连战期间生效，结束、作废、回标题都会解开。
 
 完成记录：完成 / 用过的每种束缚 / 全束缚 / 无伤，存在神居存档的插件记录里（不写游戏存档字段）。
 

@@ -2083,12 +2083,6 @@ internal sealed partial class DebugTools : MonoBehaviour
                 toolsNote += skillNote;
                 Check("束缚生效 / bindings in effect", Bindings.Active == bindings && maskOk && silkOk && toolsOk && pd.health <= pd.CurrentMaxHealth,
                     $"织针 / needle {pd.nailDamage}，面具 / masks {pd.health}/{pd.CurrentMaxHealth}，丝 / silk {pd.silk}/{pd.CurrentSilkMax}，Active={Bindings.Describe(Bindings.Active)}{toolsNote}");
-                if ((bindings & Binding.Silk) != 0)
-                {
-                    // 0.10.8：灵丝束缚少回一格血靠主角缚丝 FSM 里写死的状态名、变量名（BindSilkHealPatch）。名字对不上补丁不报错、只是不生效，这里核对。
-                    string healNote = Bindings.DescribeBindHeal(HeroController.instance, out bool healOk);
-                    Check("灵丝束缚认得出缚丝回血的动作 / bind heal calls found for the silk binding", healOk, healNote);
-                }
             }
             else if (!rested && carried >= 0)
             {

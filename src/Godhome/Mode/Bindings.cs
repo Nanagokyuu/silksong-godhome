@@ -1,7 +1,5 @@
 using System;
 using HarmonyLib;
-using HutongGames.PlayMaker;
-using HutongGames.PlayMaker.Actions;
 using UnityEngine;
 
 namespace Godhome;
@@ -21,7 +19,7 @@ internal enum Binding
     /// <summary>工具束缚（前作护符）：所有工具（红、蓝、黄）都不算装备；丝技（白色）照前作护符束缚不管法术，照常能放。</summary>
     Tools = 4,
 
-    /// <summary>灵丝束缚（前作灵魂）：丝上限压低；每次缚丝少回一格血（0.10.8，PR #2）。</summary>
+    /// <summary>灵丝束缚（前作灵魂）：丝上限压低。缚丝照常回血（0.10.8 起少回一格，0.12.0 改回去）。</summary>
     Silk = 8,
 
     All = Needle | Mask | Tools | Silk,
@@ -50,8 +48,8 @@ internal enum Binding
 /// - 灵丝：PlayerData.CurrentSilkMaxBasic（HUD 的丝轴按它画）和 CurrentSilkMax（回丝、缚丝判断用）都压到上限。
 ///   丝轴的长度只在 SilkSpool.DrawSpool 里按 CurrentSilkMaxBasic 画，游戏只在丝上限变的时候调它：套上、解开时自己调一次，
 ///   不然丝轴还是原来的长度，只填到 9，看不出上限（实测清单第 9 条）。
-///   缚丝回的血少一格（0.10.8，PR #2）：普通缚丝 3 → 2；多重缚丝器两段 2 + 2 → 1 + 2（BindSilkHealPatch）；
-///   兽类、巫类纹章缚丝期间靠命中回血的上限 3 / 4 → 2 / 3（CrestHealCap）。
+///   0.10.8（PR #2）起灵丝束缚还让缚丝少回一格血（普通 3 → 2，多重缚丝器 2 + 2 → 1 + 2，兽类、巫类纹章命中回血上限各少一格），
+///   面具束缚 0.10.7 起是 5 格。0.12.0 照你的要求改回原来的：缚丝照常回血（普通 3 格），面具束缚 4 格（pantheons.json 的 maxMasks）。
 /// </summary>
 internal static class Bindings
 {
@@ -67,12 +65,6 @@ internal static class Bindings
     internal static bool NeedleBound => needleOwner != null && ReferenceEquals(needleOwner, PlayerData.instance);
 
     internal static bool Has(Binding b) => (Active & b) != 0;
-
-    /// <summary>
-    /// 兽类、巫类纹章缚丝期间每命中一次回一格血，上限是 HeroController.GetRageModeHealCap / GetWitchHealCap（3 或 4 格）；
-    /// 灵丝束缚下上限少一格。别的数值原样返回。
-    /// </summary>
-    internal static int CrestHealCap(int cap) => Has(Binding.Silk) && cap is 3 or 4 ? cap - 1 : cap;
 
     /// <summary>开始连战时（快照拍好以后）套上束缚；血和丝超出新上限的压下来。</summary>
     internal static void Apply(Binding b, PlayerData pd, string why)
@@ -142,56 +134,6 @@ internal static class Bindings
             needleOwner.nailUpgrades = originalNeedleLevel;
             needleOwner = null;
         }
-    }
-
-    /// <summary>主角缚丝 FSM 里记“这次回几格血”的整数变量（BindSilkHealPatch）。</summary>
-    internal const string BindHealVariable = "Heal Amount";
-
-    /// <summary>主角缚丝 FSM 里记“多重缚丝器的第一段”的布尔变量（游戏每次缚丝都会重置）。</summary>
-    internal const string BindFirstLoopVariable = "Is First Loop";
-
-    private static bool IsBindHealState(string? state) => state is "Heal" or "Leave Scene Bind?";
-
-    /// <summary>是不是缚丝回血的那个调用：回血的两个状态里的 HeroController.AddHealth(变量 Heal Amount)。</summary>
-    internal static bool IsBindHealCall(CallMethodProper call) =>
-        call.methodName?.Value == nameof(HeroController.AddHealth)
-        && call.behaviour?.Value == nameof(HeroController)
-        && IsBindHealState(call.State?.Name)
-        && call.parameters?.Length == 1
-        && call.parameters[0] is { useVariable: true, variableName: BindHealVariable };
-
-    /// <summary>
-    /// 自检用：主角身上的 FSM 里，BindSilkHealPatch 认的缚丝回血调用找到了哪些（FSM 名 [状态]），两个变量在不在。
-    /// 两个回血状态都找到、两个变量都在才算对得上（found）。
-    /// </summary>
-    internal static string DescribeBindHeal(HeroController hero, out bool found)
-    {
-        var hits = new System.Collections.Generic.List<string>();
-        var states = new System.Collections.Generic.HashSet<string>();
-        bool variables = false;
-        foreach (PlayMakerFSM pm in hero.GetComponents<PlayMakerFSM>())
-        {
-            foreach (FsmState state in pm.FsmStates)
-            {
-                if (!IsBindHealState(state.Name))
-                {
-                    continue;
-                }
-                foreach (FsmStateAction action in state.Actions)
-                {
-                    if (action is CallMethodProper call && IsBindHealCall(call))
-                    {
-                        hits.Add($"{pm.FsmName} [{state.Name}]");
-                        states.Add(state.Name);
-                        variables |= pm.FsmVariables.FindFsmInt(BindHealVariable) != null && pm.FsmVariables.FindFsmBool(BindFirstLoopVariable) != null;
-                    }
-                }
-            }
-        }
-        found = states.Count == 2 && variables;
-        return hits.Count > 0
-            ? $"{string.Join("，", hits)}；变量 / variables {BindHealVariable}、{BindFirstLoopVariable} {(variables ? "ok" : "缺 / missing")}"
-            : "主角身上没有对得上的缚丝回血动作 / no matching bind heal call on the hero";
     }
 
     /// <summary>束缚变了：工具缓存、HUD 刷新；血、丝超出上限的压下来。</summary>
@@ -372,54 +314,4 @@ internal static class BindSilkPatch
             __result = Mathf.Min(__result, PantheonCatalog.Bindings.MaxSilk);
         }
     }
-}
-
-/// <summary>
-/// 灵丝束缚：缚丝回的血少一格（0.10.8，PR #2）。主角的缚丝 FSM 在 Heal、Leave Scene Bind? 两个状态里用
-/// CallMethodProper 调 HeroController.AddHealth(Heal Amount)：普通缚丝 Heal Amount 是 3；装着多重缚丝器是两段，每段 2，
-/// 第一段时 Is First Loop 为真（游戏每次缚丝都会重置它）。这里只接管第一段：3 → 2、2 → 1，第二段照原样。
-///
-/// CallMethodProper 是全游戏都在用的动作，这个前缀每次调用都会进来：束缚没开时第一个条件就返回；
-/// 开着时只认“方法名、组件名、状态名、参数的变量名都对得上，而且目标就是主角”的那一个，别的一律放行。
-/// 状态名、变量名是写死的（Bindings.IsBindHealCall）：游戏更新改了名字，这里不会报错，只是不再少回血。
-/// 万神殿自检套着灵丝束缚时会核对主角身上还有没有对得上的动作（Bindings.DescribeBindHeal）。
-/// </summary>
-[HarmonyPatch(typeof(CallMethodProper), "DoMethodCall")]
-internal static class BindSilkHealPatch
-{
-    private static bool Prefix(CallMethodProper __instance)
-    {
-        if (!Bindings.Has(Binding.Silk) || !Bindings.IsBindHealCall(__instance))
-        {
-            return true;
-        }
-        Fsm fsm = __instance.Fsm;
-        HeroController hero = HeroController.SilentInstance;
-        if (hero == null || fsm.GetOwnerDefaultTarget(__instance.gameObject) != hero.gameObject
-            || fsm.Variables.FindFsmBool(Bindings.BindFirstLoopVariable)?.Value != true)
-        {
-            return true;
-        }
-        int? amount = fsm.Variables.FindFsmInt(Bindings.BindHealVariable)?.Value;
-        if (amount is not (2 or 3))
-        {
-            return true;
-        }
-        hero.AddHealth(amount.Value - 1);
-        return false;
-    }
-}
-
-/// <summary>灵丝束缚：兽类纹章缚丝期间靠命中回血的上限少一格（Bindings.CrestHealCap；0.10.8，PR #2）。</summary>
-[HarmonyPatch(typeof(HeroController), nameof(HeroController.GetRageModeHealCap))]
-internal static class BindSilkRageHealCapPatch
-{
-    private static void Postfix(ref int __result) => __result = Bindings.CrestHealCap(__result);
-}
-
-/// <summary>灵丝束缚：巫类纹章缚丝期间靠命中回血的上限少一格（Bindings.CrestHealCap；0.10.8，PR #2）。</summary>
-[HarmonyPatch(typeof(HeroController), nameof(HeroController.GetWitchHealCap))]
-internal static class BindSilkWitchHealCapPatch
-{
-    private static void Postfix(ref int __result) => __result = Bindings.CrestHealCap(__result);
 }

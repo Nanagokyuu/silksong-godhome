@@ -52,5 +52,5 @@
     "BIND_DESC_NEEDLE":  "连战期间，织针等级最高为 {0} 级",
     "BIND_DESC_MASK":  "连战期间，面具最多 {0} 格",
     "BIND_DESC_TOOLS":  "连战期间，所有工具都失去作用",
-    "BIND_DESC_SILK":  "灵丝轴最多 {0} 格。普通缚丝回 2 格，多重缚丝器先回 1 格，再回 2 格"
+    "BIND_DESC_SILK":  "连战期间，灵丝轴最多 {0} 格"
 }
