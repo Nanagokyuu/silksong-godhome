@@ -2,6 +2,12 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.1 (2026-12-01)
+
+- **Mask binding caps masks at 5** (0.12.0 set it to 4). Nothing else changed: Bind still heals 3 masks under the silk binding.
+
+- **面具束缚改为最多 5 格**（0.12.0 是 4 格）。其余不变：套着灵丝束缚时缚丝照样回 3 格。
+
 ## 0.12.0 (2026-12-01)
 
 Bindings back to their earlier values. Saves need no changes; pantheon records carry over.

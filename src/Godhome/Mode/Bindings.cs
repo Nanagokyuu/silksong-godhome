@@ -49,7 +49,8 @@ internal enum Binding
 ///   丝轴的长度只在 SilkSpool.DrawSpool 里按 CurrentSilkMaxBasic 画，游戏只在丝上限变的时候调它：套上、解开时自己调一次，
 ///   不然丝轴还是原来的长度，只填到 9，看不出上限（实测清单第 9 条）。
 ///   0.10.8（PR #2）起灵丝束缚还让缚丝少回一格血（普通 3 → 2，多重缚丝器 2 + 2 → 1 + 2，兽类、巫类纹章命中回血上限各少一格），
-///   面具束缚 0.10.7 起是 5 格。0.12.0 照你的要求改回原来的：缚丝照常回血（普通 3 格），面具束缚 4 格（pantheons.json 的 maxMasks）。
+///   面具束缚 0.10.7 起是 5 格。0.12.0 照你的要求改回原来的：缚丝照常回血（普通 3 格），面具束缚 4 格；
+///   0.12.1 面具束缚又定为 5 格（pantheons.json 的 maxMasks），回血不变。
 /// </summary>
 internal static class Bindings
 {
