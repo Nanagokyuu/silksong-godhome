@@ -13,7 +13,12 @@
 
 ## 安装
 
-**一键安装**：下载 [Releases](https://github.com/passionsugar/silksong-godhome/releases) 里的压缩包，整个解压出来，关掉游戏，双击 `install.bat`。它会自动找到 Steam 里的游戏，缺 BepInEx 和前置插件的从 Thunderstore 下载装好（本机有前作时连 UnitySceneRepacker 一起装），再把模组复制进 `BepInEx\plugins\Godhome`。不碰存档和游戏原文件；卸载双击 `uninstall.bat`。游戏装在别处的，用 `install.ps1 -GameDir "<游戏文件夹>"`。详细说明和手动安装见压缩包里的 `README.txt`。
+**一键安装**：下载 [Releases](https://github.com/passionsugar/silksong-godhome/releases) 里的压缩包，整个解压出来，关掉游戏：
+
+- **Windows**：双击 `install.bat`（卸载双击 `uninstall.bat`；游戏装在别处用 `install.ps1 -GameDir "<游戏文件夹>"`）。
+- **macOS**：在终端进入解压目录运行 `bash install.sh`（卸载用 `bash install.sh --uninstall`；游戏装在别处用 `bash install.sh --game-dir "<游戏文件夹>"`）。安装后在 Steam 启动选项填 `./run_bepinex.sh %command%`；Apple Silicon（M 系列）因 `BepInExPack_Silksong` 的 `libdoorstop.dylib` 仅支持 `x86_64`，需通过 Rosetta 2 启动（启动选项填 `arch -x86_64 ./run_bepinex.sh %command%`，或在访达对 `Hollow Knight Silksong.app` 勾选「使用 Rosetta 打开」）。
+
+安装脚本会自动找到 Steam 里的游戏，缺 BepInEx 和前置插件的从 Thunderstore 下载装好（本机有前作时连 UnitySceneRepacker 一起装），再把模组复制进 `BepInEx/plugins/Godhome`。不碰存档和游戏原文件。详细说明和手动安装见压缩包里的 `README.txt`。
 
 需要（一键安装会自动装）：
 
@@ -27,7 +32,7 @@
 - 需要 .NET SDK（开发和测试用的是 10.0；项目用最新的 C# 语言版本，旧的 SDK 可能编不过）。游戏的引用来自 NuGet 包 `Silksong.GameLibs`，构建不需要游戏目录。
 - `dotnet build src/Godhome/Godhome.csproj -c Release`
 - 想构建完直接装进游戏：构建时加 `-p:SilksongPluginsFolder=<游戏目录>\BepInEx\plugins`，或者在 `src/Godhome/` 放一个 `SilksongPath.props`（不进 git）。
-- 打安装包：`powershell -File scripts/package.ps1`。脚本的路径在 `scripts/env.ps1`，和默认值不一样的，写进 `scripts/env.local.ps1`（不进 git）。
+- 打安装包：`powershell -File scripts/package.ps1`（macOS / Linux 用 PowerShell 7：`pwsh -File scripts/package.ps1`）。脚本的路径在 `scripts/env.ps1`，和默认值不一样的，写进 `scripts/env.local.ps1`（不进 git）。
 
 ## 文档
 

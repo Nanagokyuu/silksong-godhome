@@ -767,7 +767,7 @@ internal sealed class LoomUI : MonoBehaviour
         }
         try
         {
-            font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "Arial" }, 28);
+            font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "STHeiti", "SimHei", "Noto Sans CJK SC", "Arial" }, 28);
         }
         catch (Exception e)
         {

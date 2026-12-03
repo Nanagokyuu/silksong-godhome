@@ -13,7 +13,12 @@ A boss-revisit and pantheon boss-rush mod for *Hollow Knight: Silksong* (BepInEx
 
 ## Install
 
-**One-click install**: download the archive from [Releases](https://github.com/passionsugar/silksong-godhome/releases), extract all of it, close the game and double-click `install.bat`. It finds the game in your Steam libraries, installs BepInEx and the dependency plugins from Thunderstore if they are missing (plus UnitySceneRepacker when Hollow Knight is installed), then copies the mod to `BepInEx\plugins\Godhome`. It never touches your saves or the game's own files; `uninstall.bat` removes the mod. For a game installed elsewhere, run `install.ps1 -GameDir "<game folder>"`. Details and manual install steps are in the `README.txt` inside the archive.
+**One-click install**: download the archive from [Releases](https://github.com/passionsugar/silksong-godhome/releases), extract all of it and close the game:
+
+- **Windows**: double-click `install.bat` (`uninstall.bat` removes the mod; for a game installed elsewhere, run `install.ps1 -GameDir "<game folder>"`).
+- **macOS**: open Terminal in the extracted folder and run `bash install.sh` (uninstall with `bash install.sh --uninstall`; pass `--game-dir "<game folder>"` if installed elsewhere). Then set Steam Launch Options to `./run_bepinex.sh %command%`. On Apple Silicon (M-series), `BepInExPack_Silksong`'s `libdoorstop.dylib` is `x86_64`-only, so run under Rosetta 2 (`arch -x86_64 ./run_bepinex.sh %command%`, or enable "Open using Rosetta" on `Hollow Knight Silksong.app` in Finder).
+
+The installer finds the game in your Steam libraries, installs BepInEx and the dependency plugins from Thunderstore if they are missing (plus UnitySceneRepacker when Hollow Knight is installed), then copies the mod to `BepInEx/plugins/Godhome`. It never touches your saves or the game's own files. Details and manual install steps are in the `README.txt` inside the archive.
 
 You need (the installer sets these up):
 
@@ -27,7 +32,7 @@ You need (the installer sets these up):
 - You need the .NET SDK (developed and tested with 10.0; the project uses the latest C# language version, so older SDKs may fail). Game references come from the `Silksong.GameLibs` NuGet package, so the game folder is not needed to build.
 - `dotnet build src/Godhome/Godhome.csproj -c Release`
 - To install into the game right after building, add `-p:SilksongPluginsFolder=<game folder>\BepInEx\plugins`, or put a `SilksongPath.props` (not tracked by git) in `src/Godhome/`.
-- To build the release archive: `powershell -File scripts/package.ps1`. The script's paths are in `scripts/env.ps1`; put anything that differs on your machine in `scripts/env.local.ps1` (not tracked by git).
+- To build the release archive: `powershell -File scripts/package.ps1` (or `pwsh -File scripts/package.ps1` on macOS/Linux). The script's paths are in `scripts/env.ps1`; put anything that differs on your machine in `scripts/env.local.ps1` (not tracked by git).
 
 ## Documentation
 

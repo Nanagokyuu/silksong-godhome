@@ -16,7 +16,14 @@
 不碰存档，不改游戏原文件，不改配置文件。游戏开着时它不会装。
 游戏不是 Steam 版、装在别处的：在这个文件夹里打开 PowerShell，运行
   powershell -ExecutionPolicy Bypass -File install.ps1 -GameDir "游戏文件夹"
-用 r2modman 等模组管理器的：不要用 install.bat，见下面“手动安装”。
+macOS 用户：在终端进入解压后的文件夹，运行
+  bash install.sh
+  （装在别处的加 --game-dir "游戏文件夹"；卸载用 bash install.sh --uninstall）。
+  安装后会同时清除新装文件的隔离标记。用 Steam 启动时，在游戏属性 → 启动选项填：
+  - Intel Mac：./run_bepinex.sh %command%
+  - Apple Silicon（M 系列）：arch -x86_64 ./run_bepinex.sh %command%
+    （当前 BepInExPack_Silksong 的 libdoorstop.dylib 仅支持 x86_64，需通过 Rosetta 2 运行，也可在访达对 Hollow Knight Silksong.app 勾选“使用 Rosetta 打开”）。
+用 r2modman 等模组管理器的：不要用 install.bat / install.sh，见下面“手动安装”。
 
 【需要】
 - 正版《空洞骑士：丝之歌》（测试用的游戏版本 1.0.30000）
@@ -31,8 +38,8 @@
 前作的场景在运行时从你本机的游戏文件里读取。没装前作或者不想用，就用丝之歌素材搭的圣所（配置里 Hk1Godhome = false）。
 
 【手动安装】
-先装好 BepInEx 5 和上面两个前置插件，再把压缩包里的 BepInEx 文件夹合并到游戏目录（和 Hollow Knight Silksong.exe 同一层）。
-自己装前置插件时，每个包在 BepInEx\plugins 里建一个文件夹，把包里最外层的 dll 和 plugins 文件夹里的东西都放进去
+先装好 BepInEx 5 和上面两个前置插件，再把压缩包里的 BepInEx 文件夹合并到游戏目录（Windows 和 Hollow Knight Silksong.exe 同层，macOS 和 Hollow Knight Silksong.app 同层）。
+自己装前置插件时，每个包在 BepInEx\plugins 里建一个文件夹，把包里最外层的 dll（macOS 上 UnitySceneRepacker 还需连同 libunityscenerepacker.dylib）和 plugins 文件夹里的东西都放进去
 （例如 DataManager：Silksong.DataManager.dll 和 languages 文件夹放在一起）。
 装好以后是：BepInEx\plugins\Godhome\Godhome.dll（旁边有 data、languages 两个文件夹）。
 用 r2modman 等管理器的：先在管理器里装好前置，再把 BepInEx\plugins\Godhome 整个文件夹放进那个配置的 BepInEx\plugins。
@@ -74,7 +81,14 @@ One-click install (recommended)
 It never touches your saves, the game's own files or config files, and refuses while the game runs.
 Game installed somewhere else / not on Steam: open PowerShell in this folder and run
   powershell -ExecutionPolicy Bypass -File install.ps1 -GameDir "<game folder>"
-Using r2modman or another mod manager: don't use install.bat, see "Manual install" below.
+On macOS: open Terminal in the extracted folder and run
+  bash install.sh
+  (pass --game-dir "<game folder>" if installed elsewhere; uninstall with bash install.sh --uninstall).
+  The script clears macOS quarantine flags on installed files. To launch through Steam, set Launch Options to:
+  - Intel Mac: ./run_bepinex.sh %command%
+  - Apple Silicon (M-series): arch -x86_64 ./run_bepinex.sh %command%
+    (BepInExPack_Silksong's libdoorstop.dylib is x86_64-only, so Rosetta 2 is required; you can also check "Open using Rosetta" on Hollow Knight Silksong.app in Finder).
+Using r2modman or another mod manager: don't use install.bat / install.sh, see "Manual install" below.
 
 Requirements
 - Hollow Knight: Silksong (tested on game version 1.0.30000)
@@ -94,8 +108,8 @@ the mod builds its own sanctum from Silksong's assets.
 
 Manual install
 Install BepInEx 5 and the two dependencies first, then merge the BepInEx folder from this archive into
-the game folder (next to Hollow Knight Silksong.exe). When installing a dependency by hand, give it its
-own folder in BepInEx\plugins and put both the DLLs at the top of its package and the contents of its
+the game folder (next to Hollow Knight Silksong.exe on Windows, or Hollow Knight Silksong.app on macOS). When installing a dependency by hand, give it its
+own folder in BepInEx\plugins and put both the DLLs (and on macOS, libunityscenerepacker.dylib for UnitySceneRepacker) at the top of its package and the contents of its
 plugins folder there (for DataManager: Silksong.DataManager.dll together with the languages folder).
 You should end up with
 BepInEx\plugins\Godhome\Godhome.dll (plus the data and languages folders).
