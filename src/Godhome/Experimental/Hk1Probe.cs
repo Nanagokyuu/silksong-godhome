@@ -74,7 +74,6 @@ internal static class Hk1Probe
             {
                 cands.Add("/Applications/Hollow Knight");
                 cands.Add("/Applications/hollow_knight.app");
-                cands.Add("/Applications/Hollow Knight.app");
             }
             foreach (DriveInfo d in DriveInfo.GetDrives())
             {
@@ -119,8 +118,8 @@ internal static class Hk1Probe
 
     /// <summary>
     /// 检查目录是不是前作（与 UnitySceneRepacker / rabex-env 的目录契约一致）：
-    /// 支持 Windows/Linux 的 hollow_knight_Data、macOS 的 hollow_knight.app/Contents/Resources/Data（及其他 *.app）、
-    /// 以及用户直接填成 .app 或 Data 目录本身。
+    /// 支持 Windows/Linux 的 hollow_knight_Data、macOS 的 hollow_knight.app/Contents/Resources/Data，
+    /// 以及用户直接填成 hollow_knight.app 或其 Data 目录本身。只认前作自己的目录名，避免把丝之歌等别的 Unity 游戏当成前作。
     /// </summary>
     private static bool HasHk1Data(string dir)
     {
@@ -137,37 +136,21 @@ internal static class Hk1Probe
         {
             return true;
         }
-        if (clean.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(Path.GetFileName(clean), "hollow_knight.app", StringComparison.OrdinalIgnoreCase)
             && File.Exists(Path.Combine(clean, "Contents", "Resources", "Data", "globalgamemanagers")))
         {
             return true;
         }
         if (File.Exists(Path.Combine(clean, "globalgamemanagers"))
-            && (clean.EndsWith("_Data", StringComparison.OrdinalIgnoreCase) || IsAppDataDir(clean)))
+            && (string.Equals(Path.GetFileName(clean), "hollow_knight_Data", StringComparison.OrdinalIgnoreCase)
+                || IsHk1AppDataDir(clean)))
         {
             return true;
-        }
-        if (!string.Equals(clean, "/Applications", StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                foreach (string app in Directory.EnumerateDirectories(clean, "*.app"))
-                {
-                    if (File.Exists(Path.Combine(app, "Contents", "Resources", "Data", "globalgamemanagers")))
-                    {
-                        return true;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // 目录不可枚举就跳过。
-            }
         }
         return false;
     }
 
-    private static bool IsAppDataDir(string dir)
+    private static bool IsHk1AppDataDir(string dir)
     {
         if (!string.Equals(Path.GetFileName(dir), "Data", StringComparison.OrdinalIgnoreCase))
         {
@@ -184,7 +167,7 @@ internal static class Hk1Probe
             return false;
         }
         string? app = Path.GetDirectoryName(contents);
-        return app != null && app.EndsWith(".app", StringComparison.OrdinalIgnoreCase);
+        return app != null && string.Equals(Path.GetFileName(app), "hollow_knight.app", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static IEnumerator Run(DebugTools host)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 织忆圣所 The Loom of Recollection {VERSION} — macOS 一键安装 / macOS one-click installer
 #
-# 在终端里运行：bash install.sh（或 ./install.sh）。卸载：bash install.sh --uninstall
+# 在终端里运行：bash install.sh。卸载：bash install.sh --uninstall
 # 做的事（只做这些）：
 #   1. 找到《空洞骑士：丝之歌》的游戏文件夹（Steam 自动找；找不到会让你粘贴路径；也可以用 --game-dir 指定）。
 #   2. 没装 BepInEx 5 的，从 Thunderstore 下载 BepInExPack_Silksong 装进游戏文件夹（只加 macOS 所需文件，不改游戏原文件）。
@@ -302,15 +302,16 @@ EOF
         fail "没找到游戏文件夹，请用 --game-dir 指定" "game folder not found; pass --game-dir"
     fi
     say "没自动找到游戏。请把游戏文件夹拖进终端或粘贴路径（Steam 里右键游戏 → 管理 → 浏览本地文件）：" \
-        "Could not find the game. Drag the game folder here or paste its path (Steam: right click → Manage → Browse local files):"
+        "Could not find the game. Drag the game folder here or paste its path (Steam: right click → Manage → Browse local files):" >&2
     local i input
     for i in 1 2 3; do
-        read -r -p "游戏文件夹 / game folder: " input || true
+        # 不加 -r：终端拖入路径时空格会转义成 \ ，让 bash 自动还原转义。
+        read -p "游戏文件夹 / game folder: " input || true
         if g="$(normalize_game_dir "$input")"; then
             printf '%s' "$g"
             return 0
         fi
-        warn "这里没有 ${APP_NAME}，再试一次 / ${APP_NAME} not found there"
+        warn "这里没有 ${APP_NAME}，再试一次 / ${APP_NAME} not found there" >&2
     done
     fail "没有可用的游戏文件夹，什么都没改。" "No game folder, nothing changed."
 }
@@ -322,16 +323,10 @@ has_hk1_data() {
         || [ -f "$d/hollow_knight_Data/globalgamemanagers" ]; then
         return 0
     fi
-    if [ "${d%.app}" != "$d" ] && [ -f "$d/Contents/Resources/Data/globalgamemanagers" ]; then
+    local base
+    base="$(basename "$d" | tr '[:upper:]' '[:lower:]')"
+    if [ "$base" = "hollow_knight.app" ] && [ -f "$d/Contents/Resources/Data/globalgamemanagers" ]; then
         return 0
-    fi
-    if [ "$d" != "/Applications" ]; then
-        local app
-        for app in "$d"/*.app; do
-            if [ -f "$app/Contents/Resources/Data/globalgamemanagers" ]; then
-                return 0
-            fi
-        done
     fi
     return 1
 }
@@ -355,7 +350,7 @@ find_hk1() {
 $(get_steam_libraries)
 EOF
     local cand
-    for cand in "/Applications/Hollow Knight" "/Applications/hollow_knight.app" "/Applications/Hollow Knight.app"; do
+    for cand in "/Applications/Hollow Knight" "/Applications/hollow_knight.app"; do
         if has_hk1_data "$cand"; then
             printf '%s' "$cand"
             return 0
@@ -545,8 +540,11 @@ EOF
                 ok "已经装了 / already installed: ${rel} (${v})"
                 return 0
             fi
-        fi
-        if [ "$(dirname "$f")" != "$mine" ]; then
+            if [ "$(dirname "$f")" != "$mine" ]; then
+                fail "${rel}（${v}）旁边缺少 macOS 原生库 ${native_lib}。请先删掉它所在的文件夹（或补放 ${native_lib}），再运行安装。" \
+                     "${rel} (${v}) is missing the macOS native library ${native_lib}; remove that folder or add ${native_lib} first"
+            fi
+        elif [ "$(dirname "$f")" != "$mine" ]; then
             if [ -n "$v" ]; then
                 fail "${rel} 是旧版本（${v}），要 ${ver}。请先删掉它所在的文件夹（或用模组管理器更新），再运行安装。" \
                      "${rel} is too old (${v}), need ${ver}; remove it first"
@@ -731,6 +729,9 @@ if ! ask "开始安装？/ install now?"; then
     say "取消了，什么都没改。" "Cancelled, nothing changed."
     exit 0
 fi
+
+# 在主进程里提前建立临时目录，让子 shell 继承 WORK_DIR，退出时 trap cleanup 才能彻底清理。
+ensure_work_dir
 
 install_bepinex "$GAME_DIR"
 for spec in "${DEP_NAMES[@]}"; do
