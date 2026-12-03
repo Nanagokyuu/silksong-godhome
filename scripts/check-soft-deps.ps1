@@ -11,8 +11,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Cecil) {
-    . "$PSScriptRoot\env.ps1"
-    $Cecil = Join-Path $Godhome.Game 'BepInEx\core\Mono.Cecil.dll'
+    . (Join-Path $PSScriptRoot 'env.ps1')
+    $Cecil = Join-Path $Godhome.Game 'BepInEx/core/Mono.Cecil.dll'
 }
 if (-not (Test-Path $Cecil)) { throw "[Godhome] 找不到 Mono.Cecil：$Cecil" }
 Add-Type -Path $Cecil
