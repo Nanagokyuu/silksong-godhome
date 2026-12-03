@@ -37,22 +37,44 @@ internal static class Hk1Probe
     /// <summary>UnitySceneRepacker 插件装了没有（没装就不碰它的类型）。</summary>
     internal static bool Available => Chainloader.PluginInfos.ContainsKey(RepackerId);
 
-    /// <summary>找前作的安装目录：配置 → 和丝之歌同一个 steamapps\common → 各个盘的 Steam 库。</summary>
+    /// <summary>找前作的安装目录：配置 → 和丝之歌同一个 steamapps/common → 本机 Steam 库（Windows 各盘 / macOS / Linux）。</summary>
     internal static string? FindGame()
     {
         var cands = new List<string>();
-        string cfg = GodhomeConfig.Hk1GameDir.Value?.Trim() ?? "";
+        string cfg = GodhomeConfig.Hk1GameDir.Value?.Trim().Trim('"') ?? "";
         if (cfg.Length > 0)
         {
             cands.Add(cfg);
         }
         try
         {
-            string? gameDir = Path.GetDirectoryName(Application.dataPath);
+            // Windows/Linux 的 Application.dataPath 是 .../<Game>/<Game>_Data，macOS 是 .../<Game>/<Game>.app/Contents。
+            string? gameDir = Path.GetDirectoryName(Application.dataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (gameDir != null && gameDir.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+            {
+                gameDir = Path.GetDirectoryName(gameDir);
+            }
             string? common = gameDir != null ? Path.GetDirectoryName(gameDir) : null;
             if (common != null)
             {
                 cands.Add(Path.Combine(common, "Hollow Knight"));
+            }
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrEmpty(home))
+            {
+                home = Environment.GetEnvironmentVariable("HOME") ?? "";
+            }
+            if (home.Length > 0)
+            {
+                AddSteamApps(cands, Path.Combine(home, "Library", "Application Support", "Steam", "steamapps"));
+                AddSteamApps(cands, Path.Combine(home, ".local", "share", "Steam", "steamapps"));
+                AddSteamApps(cands, Path.Combine(home, ".steam", "steam", "steamapps"));
+            }
+            if (Directory.Exists("/Applications"))
+            {
+                cands.Add("/Applications/Hollow Knight");
+                cands.Add("/Applications/hollow_knight.app");
+                cands.Add("/Applications/Hollow Knight.app");
             }
             foreach (DriveInfo d in DriveInfo.GetDrives())
             {
@@ -63,16 +85,7 @@ internal static class Hk1Probe
                 string root = d.RootDirectory.FullName;
                 foreach (string lib in new[] { "SteamLibrary", "Steam", Path.Combine("Program Files (x86)", "Steam"), Path.Combine("Program Files", "Steam") })
                 {
-                    string apps = Path.Combine(root, lib, "steamapps");
-                    cands.Add(Path.Combine(apps, "common", "Hollow Knight"));
-                    string vdf = Path.Combine(apps, "libraryfolders.vdf");
-                    if (File.Exists(vdf))
-                    {
-                        foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
-                        {
-                            cands.Add(Path.Combine(m.Groups[1].Value.Replace("\\\\", "\\"), "steamapps", "common", "Hollow Knight"));
-                        }
-                    }
+                    AddSteamApps(cands, Path.Combine(root, lib, "steamapps"));
                 }
             }
         }
@@ -80,7 +93,98 @@ internal static class Hk1Probe
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 找前作目录出错 / looking for Hollow Knight failed: {e.Message}");
         }
-        return cands.FirstOrDefault(c => File.Exists(Path.Combine(c, "hollow_knight_Data", "globalgamemanagers")));
+        return cands.FirstOrDefault(HasHk1Data);
+    }
+
+    private static void AddSteamApps(List<string> cands, string apps)
+    {
+        cands.Add(Path.Combine(apps, "common", "Hollow Knight"));
+        string vdf = Path.Combine(apps, "libraryfolders.vdf");
+        if (!File.Exists(vdf))
+        {
+            return;
+        }
+        try
+        {
+            foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
+            {
+                cands.Add(Path.Combine(m.Groups[1].Value.Replace("\\\\", "\\"), "steamapps", "common", "Hollow Knight"));
+            }
+        }
+        catch (Exception)
+        {
+            // 某个库清单读不了就跳过，继续查别的路径。
+        }
+    }
+
+    /// <summary>
+    /// 检查目录是不是前作（与 UnitySceneRepacker / rabex-env 的目录契约一致）：
+    /// 支持 Windows/Linux 的 hollow_knight_Data、macOS 的 hollow_knight.app/Contents/Resources/Data（及其他 *.app）、
+    /// 以及用户直接填成 .app 或 Data 目录本身。
+    /// </summary>
+    private static bool HasHk1Data(string dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        {
+            return false;
+        }
+        string clean = dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (File.Exists(Path.Combine(clean, "hollow_knight_Data", "globalgamemanagers")))
+        {
+            return true;
+        }
+        if (File.Exists(Path.Combine(clean, "hollow_knight.app", "Contents", "Resources", "Data", "globalgamemanagers")))
+        {
+            return true;
+        }
+        if (clean.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+            && File.Exists(Path.Combine(clean, "Contents", "Resources", "Data", "globalgamemanagers")))
+        {
+            return true;
+        }
+        if (File.Exists(Path.Combine(clean, "globalgamemanagers"))
+            && (clean.EndsWith("_Data", StringComparison.OrdinalIgnoreCase) || IsAppDataDir(clean)))
+        {
+            return true;
+        }
+        if (!string.Equals(clean, "/Applications", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                foreach (string app in Directory.EnumerateDirectories(clean, "*.app"))
+                {
+                    if (File.Exists(Path.Combine(app, "Contents", "Resources", "Data", "globalgamemanagers")))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // 目录不可枚举就跳过。
+            }
+        }
+        return false;
+    }
+
+    private static bool IsAppDataDir(string dir)
+    {
+        if (!string.Equals(Path.GetFileName(dir), "Data", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        string? res = Path.GetDirectoryName(dir);
+        if (res == null || !string.Equals(Path.GetFileName(res), "Resources", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        string? contents = Path.GetDirectoryName(res);
+        if (contents == null || !string.Equals(Path.GetFileName(contents), "Contents", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        string? app = Path.GetDirectoryName(contents);
+        return app != null && app.EndsWith(".app", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static IEnumerator Run(DebugTools host)

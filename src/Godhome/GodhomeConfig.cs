@@ -52,7 +52,7 @@ internal static class GodhomeConfig
         DebugPromoOut = cfg.Bind("Debug", "PromoOut", "",
             "调试用：宣传片录像放在哪个目录。留空 = BepInEx\\Godhome\\promo。\nDebug: folder for the promo recordings. Empty = BepInEx\\Godhome\\promo.");
         DebugPromoFfmpeg = cfg.Bind("Debug", "PromoFfmpeg", "",
-            "调试用：录像要用的 ffmpeg.exe 的完整路径。找不到就不录。\nDebug: full path of the ffmpeg.exe used for the promo recording. Nothing is recorded without it.");
+            "调试用：录像要用的 ffmpeg 可执行文件完整路径（Windows 为 ffmpeg.exe）。找不到就不录。\nDebug: full path of the ffmpeg executable used for the promo recording (ffmpeg.exe on Windows). Nothing is recorded without it.");
         DebugPromoBosses = cfg.Bind("Debug", "PromoBosses", "",
             "调试用：宣传片 fights 段落依次打的 Boss id（逗号分隔，从各自的雕像开打）。\nDebug: boss ids fought in order by the promo 'fights' segment (comma separated; each started from its statue).");
         DebugPromoBotSeconds = cfg.Bind("Debug", "PromoBotSeconds", 8f,
@@ -80,8 +80,8 @@ internal static class GodhomeConfig
             "试验用：自动读档进大厅后，把前作（空洞骑士）的这些场景（逗号分隔，如 GG_Workshop,GG_Atrium）用 UnitySceneRepacker 重新打包、叠加加载进来，记下里面有什么、走几个点截图。留空 = 关。需要装 UnitySceneRepacker 插件和前作。\n" +
             "Experiment: after the auto-load, repack these Hollow Knight scenes (comma separated, e.g. GG_Workshop,GG_Atrium) with UnitySceneRepacker, load them additively, log their contents and take screenshots. Empty = off. Needs the UnitySceneRepacker plugin and Hollow Knight installed.");
         Hk1GameDir = cfg.Bind("Experimental", "Hk1GameDir", "",
-            "前作（空洞骑士）的安装目录（里面有 hollow_knight_Data）。留空 = 自动找（和丝之歌同一个 steamapps\\common，或各个盘的 Steam 库）。\n" +
-            "Hollow Knight install folder (the one containing hollow_knight_Data). Empty = look for it next to Silksong or in the Steam libraries on each drive.");
+            "前作（空洞骑士）的安装目录（里面有 hollow_knight_Data 或 macOS 的 hollow_knight.app）。留空 = 自动找（和丝之歌同一个 steamapps/common，或本机 Steam 库）。\n" +
+            "Hollow Knight install folder (containing hollow_knight_Data, or hollow_knight.app on macOS). Empty = look for it next to Silksong or in local Steam libraries.");
         LoomKey = cfg.Bind("General", "LoomKey", new KeyboardShortcut(KeyCode.F6),
             "织忆键：只在调试模式下有用，战斗中按它放弃这一场（0.7.0 起没有名录了：在大厅里走到雕像、万神殿的门前按上）。\n" +
             "Loom key: only used in debug mode, to abandon the current fight (there has been no list since 0.7.0: walk up to a statue or pantheon door in the lobby and press up).");
