@@ -307,6 +307,11 @@ internal static class Hk1Lobby
                 }
             }
         }
+        // 前作长椅坐下只回血：接上回丝、补工具（PantheonRestBench，0.12.2）。第一次进大厅时 FSM 醒得比 Decide 早，醒来时那次接不上，这里补。
+        foreach (PlayMakerFSM bench in roots.SelectMany(r => r.GetComponentsInChildren<PlayMakerFSM>(true)).Where(pm => pm.FsmName == "Bench Control"))
+        {
+            PantheonRestBench.Configure(bench);
+        }
         if (scene.name == Roof)
         {
             Hk1RoofPlatform.Prepare(roots);

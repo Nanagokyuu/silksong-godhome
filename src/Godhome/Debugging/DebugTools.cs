@@ -1053,6 +1053,75 @@ internal sealed partial class DebugTools : MonoBehaviour
         Check("长椅没改复活点 / the bench left the respawn alone", respawnAfter == respawnBefore, $"之前 / before {respawnBefore}，之后 / after {respawnAfter}");
     }
 
+    /// <summary>
+    /// 大厅的长椅坐下要回丝、补工具（0.12.2，玩家反馈“只有温泉的椅子会回复灵丝和工具，神居的不会”）。
+    /// 前作神居的房间里是前作长椅（PantheonRestBench 在大厅状态下补），没有前作时是织忆圣所里本作的长椅（原版 Eva Heal、碎片补工具）。
+    /// 先把丝清空、一件装备着的自动补充工具用光，走到这个房间的长椅前，照玩家按上坐下，等丝和那件工具回满，截图，起身。
+    /// </summary>
+    private IEnumerator LobbyBenchTest(string shot, List<string> shots)
+    {
+        HeroController hc = HeroController.instance;
+        PlayerData pd = PlayerData.instance;
+        string room = GameManager.instance.GetSceneNameString();
+        PlayMakerFSM? bench = hc == null ? null : UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
+            .Where(f => f.FsmName == "Bench Control" && f.gameObject.scene.name == room)
+            .OrderBy(f => Mathf.Abs(f.transform.position.x - hc.transform.position.x))
+            .FirstOrDefault();
+        Check("大厅的长椅 / lobby bench", bench != null, bench != null
+            ? $"{room}/{FsmDump.PathOf(bench.transform)}，{bench.ActiveStateName}，补给组件 / refill component {(bench.GetComponent<PantheonRestBench>() != null ? "有 / yes" : "无 / no")}"
+            : $"{room} 没找到 Bench Control / not found");
+        if (bench == null || hc == null)
+        {
+            yield break;
+        }
+        // TryReplenishTools（原版长椅）跳过一换一的工具（念珠炮）；药液类另有储备，不拿来测。
+        ToolItem? tool = ToolItemManager.GetEquippedToolsForCrest(pd.CurrentCrestID)?
+            .FirstOrDefault(t => t != null && t.IsUnlocked && t.IsAutoReplenished() && t.ReplenishUsage != ToolItem.ReplenishUsages.OneForOne
+                && t is not ToolItemStatesLiquid && ToolItemManager.GetToolStorageAmount(t) > 0);
+        int cap = tool != null ? ToolItemManager.GetToolStorageAmount(tool) : 0;
+        int Left() => tool != null ? pd.GetToolData(tool.name).AmountLeft : -1;
+        hc.TakeSilk(pd.silk);
+        if (tool != null)
+        {
+            ToolItemsData.Data data = pd.GetToolData(tool.name);
+            data.AmountLeft = 0;
+            pd.SetToolData(tool.name, data);
+            ToolItemManager.ReportAllBoundAttackToolsUpdated();
+        }
+        yield return Frames(3);
+        string before = $"丝 / silk {pd.silk}/{pd.CurrentSilkMax}，工具 / tool {tool?.name ?? "-"} {Left()}/{cap}";
+        Check("坐下前丝和工具清空 / silk and a tool emptied before sitting", pd.silk == 0 && tool != null && Left() == 0,
+            $"{before}，纹章 / crest {pd.CurrentCrestID}");
+
+        // 走到长椅前（站到长椅正下方的地面上）。前作长椅进 In Range 才听上键，本作长椅在 Idle 就听。
+        Vector3 bp = bench.transform.position;
+        RaycastHit2D hit = Physics2D.Raycast(new Vector2(bp.x, bp.y + 2f), Vector2.down, 25f, 1 << 8);
+        Sanctum.StandAt(hc, bp.x, hit.collider != null ? hit.point.y : bp.y - 1f);
+        yield return Wait(1.2f);
+        yield return WaitFor(() => bench.ActiveStateName is "In Range" or "Idle", 4f);
+        yield return Wait(0.6f);
+        string atStart = bench.ActiveStateName;
+        bench.SendEvent("UP PRESSED");
+        yield return WaitFor(() => bench.ActiveStateName == "Resting" && pd.atBench, 10f);
+        Check("坐上大厅长椅 / sat on the lobby bench", pd.atBench && !hc.acceptingInput,
+            $"{atStart} → {bench.ActiveStateName}，atBench {pd.atBench}，能动 / input {hc.acceptingInput}，人在 / hero at {hc.transform.position}，长椅 / bench {bp}");
+        float sitAt = Time.unscaledTime;
+        // 风灵谣起效约 1.26 秒，之后每 0.26 秒一格（18 格约 6 秒）；原版长椅还要放打造工具的动画。
+        yield return WaitFor(() => pd.silk >= pd.CurrentSilkMax && Left() >= cap, 15f);
+        float took = Time.unscaledTime - sitAt;
+        yield return Shots.Capture(shot + "-sit.jpg", shots);
+        Check("大厅长椅回满丝 / the lobby bench refills silk", pd.silk >= pd.CurrentSilkMax,
+            $"丝 / silk {pd.silk}/{pd.CurrentSilkMax}，用时 / after {took:0.0} 秒 / s，{bench.ActiveStateName}");
+        Check("大厅长椅补满工具 / the lobby bench refills tools", tool != null && Left() >= cap,
+            $"{tool?.name ?? "-"} {Left()}/{cap}，用时 / after {took:0.0} 秒 / s");
+
+        bench.SendEvent("GET UP");
+        yield return WaitFor(() => hc.acceptingInput && !pd.atBench, 8f);
+        yield return Wait(0.6f);
+        Check("从大厅长椅起来 / got up from the lobby bench", hc.acceptingInput && !pd.atBench && !pd.disablePause,
+            $"{bench.ActiveStateName}，atBench {pd.atBench}，disablePause {pd.disablePause}，能动 / input {hc.acceptingInput}");
+    }
+
     private static bool IsPaused()
     {
         GameManager gm = GameManager.UnsafeInstance;
@@ -2378,6 +2447,12 @@ internal sealed partial class DebugTools : MonoBehaviour
             mc.ReturnToLobby("self-test pantheon aborted");
         }
 
+        if (abort == null && mc.State == LoomState.Lobby && Allowed())
+        {
+            // 0.12.2：回到大厅以后，大厅的长椅坐下要回丝、补工具。
+            yield return WaitFor(LobbyReady, 20f);
+            yield return Beating(LobbyBenchTest(Path.Combine(shotDir, "95-lobby-bench"), junk));
+        }
         if (abort == null && mc.State == LoomState.Lobby && Allowed())
         {
             yield return WaitFor(() => !SaveGuard.SaveQueueBusy(), 15f);

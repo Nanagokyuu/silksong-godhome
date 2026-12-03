@@ -2,6 +2,12 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.2 (2026-12-03)
+
+- **The benches in the Hollow Knight Godhome lobby now restore silk and tools**, like the hot-spring bench at the pantheon rest stops. Sitting down refills your tools at once, and silk comes back one segment at a time at the Sylphsong pace, with its glow and sound. Before, these benches only restored health. Sitting, saving and getting up work as before. The Loom sanctum bench (used without Hollow Knight) already did this and is unchanged.
+
+- **前作神居大厅的长椅现在也会回灵丝、补工具**，和万神殿休息点的温泉长椅一样：坐下后工具马上补满，灵丝照风灵谣的节奏一格一格回满，有光效和音效。以前这几张长椅只回血。坐下、存档、起身和以前一样。没装前作时用的织忆圣所长椅本来就会补，没有变。
+
 ## 0.12.1 (2026-12-01)
 
 - **Mask binding caps masks at 5** (0.12.0 set it to 4). Nothing else changed: Bind still heals 3 masks under the silk binding.
