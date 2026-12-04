@@ -324,34 +324,59 @@ internal static class Hk1Hall
     /// </summary>
     private static void ArrangeRow(string[] row, Vector3 origin, BossStatue template, Dictionary<string, BossStatue> stations)
     {
-        for (int i = 0; i < row.Length; i++)
+        // 复制品直接 Instantiate 会出生在当时的 ActiveScene（读档进手办屋时是 Menu_Title，从战场回来时是 Boss 场景），
+        // Awake / InitTemplate 期间 scene.name 不是 GG_Workshop，Hk1TemplatePromptPatch 和 Hk1Lobby.OnFsmAwake 都会跳过，
+        // 留下前作坏掉的 ShowPromptMarker 与 CanTalk。先在手办屋场景建一个空容器作父物体再 Instantiate，确保克隆体在 Awake 前就属于手办屋。
+        GameObject? cloneHost = null;
+        try
         {
-            string name = Prefix + row[i];
-            var position = new Vector3(FirstX + i * Spacing, origin.y, origin.z);
-            if (!stations.TryGetValue(name, out BossStatue st))
+            for (int i = 0; i < row.Length; i++)
             {
-                if (!row[i].StartsWith("Godhome_", StringComparison.Ordinal))
+                string name = Prefix + row[i];
+                var position = new Vector3(FirstX + i * Spacing, origin.y, origin.z);
+                if (!stations.TryGetValue(name, out BossStatue st))
                 {
-                    GodhomePlugin.Log.LogWarning($"[Godhome] 手办屋缺少展位 / missing workshop station {name}");
-                    continue;
+                    if (!row[i].StartsWith("Godhome_", StringComparison.Ordinal))
+                    {
+                        GodhomePlugin.Log.LogWarning($"[Godhome] 手办屋缺少展位 / missing workshop station {name}");
+                        continue;
+                    }
+                    if (cloneHost == null)
+                    {
+                        cloneHost = new GameObject("Godhome_StatueCloneHost");
+                        SceneManager.MoveGameObjectToScene(cloneHost, template.gameObject.scene);
+                    }
+                    st = Object.Instantiate(template, position, Quaternion.identity, cloneHost.transform);
+                    st.transform.SetParent(null, true);
+                    st.name = name;
+                    if (st.dreamReturnGate != null)
+                    {
+                        st.dreamReturnGate.name = Hk1Lobby.ReturnGatePrefix + name;
+                    }
+                    // 兜底：对克隆体补跑一次 Sanitize 并确保回程门不可交互。
+                    Hk1Lobby.Sanitize(new[] { st.gameObject });
+                    if (st.dreamReturnGate != null && st.dreamReturnGate.TryGetComponent(out TransitionPoint tp) && tp.isADoor)
+                    {
+                        tp.SetIsInactive(true);
+                    }
+                    stations.Add(name, st);
                 }
-                st = Object.Instantiate(template, position, Quaternion.identity);
-                if (st.gameObject.scene != template.gameObject.scene)
+                // 前作的左特雕像挂在缩放过、受门禁控制的布景下；连同 Inspect、拉杆和回程门整座移出。
+                st.transform.SetParent(null, false);
+                st.transform.SetPositionAndRotation(position, Quaternion.identity);
+                st.transform.localScale = Vector3.one;
+                st.gameObject.SetActive(true);
+                if (st.cameraLock != null)
                 {
-                    SceneManager.MoveGameObjectToScene(st.gameObject, template.gameObject.scene);
+                    st.cameraLock.cameraYMin = st.cameraLock.cameraYMax = position.y + st.inspectCameraHeight;
                 }
-                st.name = name;
-                st.dreamReturnGate.name = Hk1Lobby.ReturnGatePrefix + name;
-                stations.Add(name, st);
             }
-            // 前作的左特雕像挂在缩放过、受门禁控制的布景下；连同 Inspect、拉杆和回程门整座移出。
-            st.transform.SetParent(null, false);
-            st.transform.SetPositionAndRotation(position, Quaternion.identity);
-            st.transform.localScale = Vector3.one;
-            st.gameObject.SetActive(true);
-            if (st.cameraLock != null)
+        }
+        finally
+        {
+            if (cloneHost != null)
             {
-                st.cameraLock.cameraYMin = st.cameraLock.cameraYMax = position.y + st.inspectCameraHeight;
+                Object.Destroy(cloneHost);
             }
         }
     }
