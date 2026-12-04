@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
@@ -29,7 +30,7 @@ internal sealed class SylphsongEffects : MonoBehaviour
         soundAsset = Borrow<AudioClip>("herosfxstatic_assets_all", "Assets/Audio/SFX/Heroes/Knight/focus_ready.wav");
     }
 
-    private static AsyncOperationHandle<T> Borrow<T>(string group, string path) where T : UnityEngine.Object
+    internal static AsyncOperationHandle<T> Borrow<T>(string group, string path, params string[] dependencies) where T : UnityEngine.Object
     {
         try
         {
@@ -37,13 +38,21 @@ internal sealed class SylphsongEffects : MonoBehaviour
             var provider = Addressables.ResourceManager.ResourceProviders.OfType<BundledAssetProvider>().FirstOrDefault();
             if (bundle != null && provider != null)
             {
-                var asset = new ResourceLocationBase(path, path, provider.ProviderId, typeof(T), bundle);
+                var bundles = new List<IResourceLocation> { bundle };
+                foreach (string dependency in dependencies)
+                {
+                    if (GameAssetBundle.Find(dependency) is { } location)
+                    {
+                        bundles.Add(location);
+                    }
+                }
+                var asset = new ResourceLocationBase(path, path, provider.ProviderId, typeof(T), bundles.ToArray());
                 return Addressables.ResourceManager.ProvideResource<T>(asset);
             }
         }
         catch (Exception e)
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 风灵谣资源加载失败 / Sylphsong asset {path}: {e.Message}");
+            GodhomePlugin.Log.LogWarning($"[Godhome] 休息房资源加载失败 / rest room asset {path}: {e.Message}");
         }
         return default;
     }

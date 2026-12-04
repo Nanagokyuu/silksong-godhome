@@ -242,6 +242,10 @@ internal static class Hk1Hall
             GodhomePlugin.Log.LogError($"[Godhome] 前作手办屋：找不到 {Template} 或它的台座 Base/{Plinth}，雕像没有布置 / hk1 hall: layout template statue or its plinth is missing; statues not set up");
             return;
         }
+        if (roots.FirstOrDefault(r => r.name == "left1") is GameObject entrance)
+        {
+            Hk1BindingStand.Prepare(entrance, plinth);
+        }
         Vector3 origin = template.transform.position;
         ArrangeRow(Lower, origin, template, stations);
         ArrangeRow(Upper, origin + Vector3.up * FloorSeparation, template, stations);

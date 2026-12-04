@@ -496,6 +496,9 @@
         "scene": "Shellwood_18"
       },
       "arena": {
+        "health": {
+          "Splinter Queen": 750
+        },
         "door": [
           51.4,
           9.6
@@ -841,9 +844,9 @@
         "scene": "Organ_01"
       },
       "arena": {
-        "$comment": "开战的是场景总控 Boss Scene::Control：[Init] 用 SendTrigger2DEvent 等玩家进 Boss Scene 自己的触发区，进了才走 Enter → 风琴 → 雾柱 → Start Battle，给 Phantom 发 PHANTOM START（Phantom::Control 一直停在 Dormant 等这个事件）。入场门放在这个触发区里。Rage? 的原版比较是严格小于，520 血时用 261 对应剩余 260 血及以下。神居在 ZERO HP 时通过原生 Send 通知本体播放死亡特效，并在 Death Explode 判胜，跳过最后的弹反教学、技能奖励和回血。来历：到 0.10.7 判胜在 UI Msg（打完最后的弹反演出，自检用 debug.react 在 Parry Ready 替玩家发 PARRY）；那里的 AutoEquipTool 会把十字缝装到玩家身上（0.10.6 修过带到下一场的问题）。0.10.8（PR #2）改成血量归零直接到 Death Explode 判胜，用户决定保留。",
+        "$comment": "开战的是场景总控 Boss Scene::Control：[Init] 用 SendTrigger2DEvent 等玩家进 Boss Scene 自己的触发区，进了才走 Enter → 风琴 → 雾柱 → Start Battle，给 Phantom 发 PHANTOM START（Phantom::Control 一直停在 Dormant 等这个事件）。入场门放在这个触发区里。Rage? 的原版比较是严格小于，750 血时用 376 对应剩余 375 血及以下。神居在 ZERO HP 时通过原生 Send 通知本体播放死亡特效，并在 Death Explode 判胜，跳过最后的弹反教学、技能奖励和回血。来历：到 0.10.7 判胜在 UI Msg（打完最后的弹反演出，自检用 debug.react 在 Parry Ready 替玩家发 PARRY）；那里的 AutoEquipTool 会把十字缝装到玩家身上（0.10.6 修过带到下一场的问题）。0.10.8（PR #2）改成血量归零直接到 Death Explode 判胜，用户决定保留。",
         "health": {
-          "Phantom": 520
+          "Phantom": 750
         },
         "door": [
           84.4,
@@ -870,7 +873,7 @@
             "fsm": "Control",
             "state": "Rage?",
             "name": "Rage HP",
-            "threshold": 261,
+            "threshold": 376,
             "required": true
           },
           {
@@ -946,6 +949,9 @@
         "scene": "Coral_Judge_Arena"
       },
       "arena": {
+        "health": {
+          "Last Judge": 900
+        },
         "door": [
           53.3,
           30.7
@@ -1006,23 +1012,23 @@
             "path": "Boss Scene",
             "fsm": "Control",
             "state": "Upgrade Thrower",
-            "threshold": 315,
+            "threshold": 367,
             "required": true,
-            "heal": 180
+            "heal": 210
           },
           {
             "type": "hpCheck",
             "path": "Boss Scene",
             "fsm": "Control",
             "state": "Upgrade Slasher",
-            "threshold": 315,
+            "threshold": 367,
             "required": true,
-            "heal": 180
+            "heal": 210
           }
         ],
         "health": {
-          "Dock Guard Slasher": 648,
-          "Dock Guard Thrower": 468
+          "Dock Guard Slasher": 755,
+          "Dock Guard Thrower": 545
         },
         "door": [
           26.5,
@@ -1197,6 +1203,9 @@
       },
       "arena": {
         "$comment": "战斗由 Battle Scene 驱动。开战要玩家敲厨房的锣：Kitchen Pipe Gong::Gong Hit Reaction 收到全局 GONG HIT、确认人站在 Hero Detector 里，才锁门并调 Battle Scene 的 StartBattle。入场门放在 Hero Detector 里，进场后广播 GONG HIT。原版第 1 波是两只小蟑螂厨子（Roachkeeper Chef Tiny），神居版跳过（skipWaves），开战直接是第 2 波卢戈利（原版延迟 3 秒出场）。背景里干活的那只（Roachkeeper Chef Tiny (2)）原版由第 1 波叫起来，跳过后一直在背景里，不参战。",
+        "health": {
+          "Roachkeeper Chef (1)": 750
+        },
         "door": [
           41.9,
           36.6
@@ -1257,6 +1266,9 @@
       },
       "arena": {
         "$comment": "原版 Battle Scene 前 5 波是小怪（泥沼怪、蚊子，第 3、5 波还有摆锤陷阱），第 6 波才是格洛：神居版跳过前 5 波（skipWaves），开战直接打格洛。第 1 波顺带打开的 CamLock BellSequence 和战斗自己的镜头锁（CamLocks/CameraLockArea Battle）位置、大小一样，不用补。",
+        "health": {
+          "Swamp Shaman": 800
+        },
         "door": [
           56.5,
           12.5
@@ -1385,6 +1397,48 @@
       },
       "arena": {
         "$comment": "Summon Control：Init → Set HP（等 3 秒或 Gate Range 的 ENTER）→ Dormant（等 ENTER）→ Close Gates。落点在 Gate Range 里，Set HP 直接收到 ENTER，不经过 Dormant，所以两个都算等待状态。",
+        "patch": [
+          {
+            "type": "var",
+            "path": "Boss Scene/Wisp Pyre Effigy/Brazier Arm BL",
+            "fsm": "wisp_brazier_arm",
+            "name": "HP",
+            "int": 123,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Wisp Pyre Effigy/Brazier Arm BR",
+            "fsm": "wisp_brazier_arm",
+            "name": "HP",
+            "int": 123,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Wisp Pyre Effigy/Brazier Arm TL",
+            "fsm": "wisp_brazier_arm",
+            "name": "HP",
+            "int": 123,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Wisp Pyre Effigy/Brazier Arm TR",
+            "fsm": "wisp_brazier_arm",
+            "name": "HP",
+            "int": 123,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Wisp Pyre Effigy",
+            "fsm": "Take Damage",
+            "name": "HP",
+            "int": 308,
+            "required": true
+          }
+        ],
         "door": [
           59.0,
           10.0
@@ -1465,6 +1519,9 @@
       },
       "arena": {
         "$comment": "开战的是伏特维姆自己 Zap Core Enemy::Control [Dormant]：CheckAlertRange 等玩家进它的 Alert Range。场地里还有远处叫声的音效触发区（Audio Zap Boss Distant Call），和开战无关。入场门放在 Alert Range 里。",
+        "health": {
+          "Zap Core Enemy": 700
+        },
         "door": [
           170.0,
           25.6
@@ -1579,6 +1636,9 @@
       },
       "arena": {
         "$comment": "原版 Battle Scene Broodmother 前 3 波是石板蝇，第 4 波才是育母：神居版跳过前 3 波（skipWaves），开战直接打育母（原版延迟 2 秒出场）。战斗中育母自己生的小蝇（Spawner Flies）不动。开战靠 Battle Scene Broodmother 自己的触发框（x 55.9–75.3、y 2.0–18.4）；场地地面在 y≈4.6（草、尸体标记都在这个高度），育母藏在地板下面 (61.6, -1.3)。入场门放在触发框里、育母右边的草地上，朝左。草稿原来把门放在育母身上 (61.6, -0.8)，人落到地板下面，碰不到触发框，一直不开战（2026-11-24 冒烟测试）。",
+        "health": {
+          "Slab Fly Broodmother": 800
+        },
         "door": [
           67.5,
           7.5
@@ -1729,6 +1789,40 @@
         "scene": "Cog_Dancers"
       },
       "arena": {
+        "patch": [
+          {
+            "type": "var",
+            "path": "Dancer Control",
+            "fsm": "Control",
+            "name": "Phase 1 HP",
+            "int": 422,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Dancer Control",
+            "fsm": "Control",
+            "name": "Phase 2 HP",
+            "int": 489,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Dancer Control",
+            "fsm": "Control",
+            "name": "Phase 3 HP",
+            "int": 489,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Dancer Control",
+            "fsm": "Control",
+            "name": "Phase 4 HP",
+            "int": 400,
+            "required": true
+          }
+        ],
         "door": [
           39.9,
           5.5
@@ -1798,6 +1892,9 @@
         "scene": "Library_13"
       },
       "arena": {
+        "health": {
+          "Trobbio": 800
+        },
         "door": [
           69.5,
           15.6
@@ -2043,6 +2140,9 @@
       },
       "arena": {
         "$comment": "落点：原来的门 (59.2, 102.8) 和蕾丝 (58.5, 100.0) 重叠，进场 0.2 秒碰到（0.10.1 玩家反馈进场撞 Boss）。门往左挪到 50.2，离她 8 格多，还在开战的范围里。",
+        "health": {
+          "Lace Boss2 New": 1200
+        },
         "door": [
           50.2,
           102.8
@@ -2155,6 +2255,54 @@
             "path": "Boss Scene/Silk Boss",
             "fsm": "Control",
             "state": "Ready|Intro Up|Intro Roar|Title Up",
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Silk Boss",
+            "fsm": "Phase Control",
+            "name": "P1 HP",
+            "int": 131,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Silk Boss",
+            "fsm": "Phase Control",
+            "name": "P2 HP",
+            "int": 251,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Silk Boss",
+            "fsm": "Phase Control",
+            "name": "P3 HP",
+            "int": 314,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Silk Boss",
+            "fsm": "Phase Control",
+            "name": "P4 HP",
+            "int": 144,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Silk Boss",
+            "fsm": "Phase Control",
+            "name": "P5 HP",
+            "int": 316,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Silk Boss",
+            "fsm": "Phase Control",
+            "name": "P6 HP",
+            "int": 444,
             "required": true
           }
         ]
@@ -2305,8 +2453,8 @@
       "arena": {
         "$comment": "整个 Battle Scene Test/Battle Scene 由 TestGameObjectActivator 管：blackThreadWorld 为真（第三幕）才激活，所以前置条件临时设 blackThreadWorld=true（0.9.0 全量自检：两只自鸣球都没激活）。 Battle Scene 的触发区是多边形，顶点 (38.6,68.4) (27.5,92.0) (18.4,68.6) (23.6,68.7) (28.0,78.2) (32.5,68.8)：底部中间开了倒 V 口，地面那一层只有 x≈19.3–24.7 和 31.5–37.4 两段在里面；门放在左边那段（原来的 x=12.3 在外面，BattleScene 不开战）。",
         "health": {
-          "Song Automaton Ball R": 270,
-          "Song Automaton Ball L": 270
+          "Song Automaton Ball R": 325,
+          "Song Automaton Ball L": 325
         },
         "door": [
           21.5,
@@ -2395,6 +2543,9 @@
       },
       "arena": {
         "$comment": "沙克拉开局“不在”：Dialogue 的 Init 做完进 Start Away，给 Attack Enemies 发 START AWAY 把她藏起来，原版要玩家响铃（MAPPER CALL）她才瞬移过来；到场时人在场地里（Tele Range Hero Low 从 x=12.1 起）她就当同伴帮打敌人，人在左出口那边才 GO HOME 回 Idle、能切磋。补丁让 Dialogue 的 Init 做完直接进 Idle，她一直在家 (33.3, 5.7) 待着，进场后 Idle 时发 BATTLE HERO 开始切磋。门放在这场的非致命复活点 Death Respawn Marker NonLethal (37.4, 5.1)。原来的门在左出口 left2 的复活点 (8.5, 7.0)：她冲锋穿过人冲到 x≈1（镜头锁定区从 x=7 开始），之后一直停在 Charge Recover、不在画面里，自检的人不动，打不到她（0.9.0 跑了 5 次，2 次这样）。Greymoor_08 的 Boss Scene Loader 在 visitedBellhart、defeatedVampireGnatBoss、VampireGnatBossInAltLoc 都是 false 时加载 Greymoor_08_boss（荒沼翼主的备用地点），神居存档满足；荒沼翼主飞进她的 Enemy Range，Attack Enemies 的 Idle 收到 ENEMY（Trigger2dEvent 存下的 Target Enemy 是 Greymoor_08_boss 的 Vampire Gnat）进 Battle Cry Start 去打它（同伴模式），不是 BATTLE HERO 的切磋，人还没进场她就开打了（0.9.0 按审查修正后的完整 50 个和之后单跑 3 次都是这样，后 2 次日志记下了 ENEMY 和 Target Enemy；之前连跑 3 次没出现，推测是荒沼翼主当时没飞进范围）。noAdditive 让这一场不加载 Greymoor_08_boss。wake.via 只认经 BATTLE HERO 离开 Idle 才算开战，ENEMY（去打别的敌人）不算。Dialogue 停在 Idle 时听 INTERACT、SING（织针曲）、STARTLE（噪音）：开打时 Attack Enemies 的 Battle Cry Start 会关掉交互提示和 NPC 的看人动画，可 Dialogue 一直停在 Idle 的话，打着打着一受惊就播受惊动画、收尾时又打开交互提示和看人动画（Startle 的最后两步），之后她会像 NPC 一样转头，头上冒交谈提示，按上还会开始对话（0.10.1 玩家报“中途变回对话模式”）。原版答应切磋后走 End Dialogue 2（关交互）→ Start Battle（给响铃柱发 MAPPER SPAR START、给自己发 BATTLE HERO），之后停在 Start Battle 只等 MAPPER SPAR END。神居版开打后把 Dialogue 切到 Convo Check（关看人动画），它的四个对话分支都改接 End Dialogue 2，照原版停到 Start Battle；那里再发的 BATTLE HERO 在打斗的状态里只有 Target Enemy 接，去的是它本来就会去的 Target Hero（Fighting Hero 已经是真）。没在对话时 EndDialogue 直接结束（PlayMakerNPC.CloseDialogueBox）。",
+        "health": {
+          "Mapper Spar NPC": 750
+        },
         "door": [
           37.4,
           7.0
@@ -2517,6 +2668,24 @@
       },
       "arena": {
         "$comment": "门放进 Enter Detector（x 83.8–92.7，y 36–50）；Dancer Control 在 Dormant 等 BATTLE START。两段：一段血量归零（ZERO HP → Stun Stagger）只是硬直，Dancer Control 的 Dancers Stunned 看 Phase，第一段走 Phase Check → Set Phase 2 回满血接着打；第二段发 DEATH → Dancer Death 给被打倒的那只发 DIE → Death Stagger → 翠庭版走 Green Prince Death（另一只 FADE AWAY、自己 InstaDeath）。以前按 Stun Stagger 判胜，一段打完就算赢（0.10.5 玩家报“第一阶段打完就下一个了”），改按 Green Prince Death。",
+        "patch": [
+          {
+            "type": "var",
+            "path": "Boss Scene/Dancer Control",
+            "fsm": "Control",
+            "name": "Phase 1 HP",
+            "int": 750,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Dancer Control",
+            "fsm": "Control",
+            "name": "Phase 2 HP",
+            "int": 750,
+            "required": true
+          }
+        ],
         "door": [
           85.0,
           39.5
@@ -2651,6 +2820,9 @@
       },
       "arena": {
         "$comment": "门放进 Boss Scene 的 Enter Range（x 6.7–23，y 106.8–120.6）；Terrain Intro 的碰撞体在 (18.5, 107.5)，人站在它上面。 补丁：Boss Scene 的 Enter 1 做完（FINISHED）直接进 Scream，不在 Enter 2 等玩家弹奏或往回走。",
+        "health": {
+          "Flower Queen Boss": 1500
+        },
         "door": [
           18.0,
           109.5
@@ -2718,7 +2890,7 @@
       },
       "arena": {
         "health": {
-          "Coral King": 1500
+          "Coral King": 1800
         },
         "door": [
           50.6,
@@ -2781,6 +2953,9 @@
       },
       "arena": {
         "$comment": "在神居关闭手动挑战区。落地后给背景跳舞中的卡梅莉塔发送原生 CHALLENGE。保留 Battle Roar End → Launch In Antic，跳过猎手小怪的四波前置战。来历：原版卡梅莉塔吼完进 Battle Dance，调 Boss Scene/Battle Scene 的 StartBattle 让 4 波猎手小怪先打（最后一波是两只 Bone Hunter Fly Chief），自己在背景跳舞，收到 BATTLE END 才下场（Launch In Antic）；Battle Dance 里只有开战和换音乐，Launch In Antic 自己会换 Boss 战音乐，所以直接接过去。到 0.10.7 不跳过挑战（和崇高圣母灵丝一样：保留挑战区，入场门在挑战区上方，玩家按交互键才开打，自检用 debug.react 替玩家按）；0.10.8（PR #2）改成落地后自动发 CHALLENGE，用户决定保留。0.9.0 冒烟测试时挑战区被当成交互物体关掉过，她一直停在 BG Dance：现在是特意关掉、由进场步骤发 CHALLENGE。",
+        "health": {
+          "Hunter Queen Boss": 1700
+        },
         "door": [
           149.0,
           21.1
@@ -3048,6 +3223,9 @@
       },
       "arena": {
         "$comment": "加载时补丁让 Pinstress Control 的 Check 发 NO PINSTRESS 时也去 Pinstress（原版自己的状态，激活 Pinstress Scene、关掉 No Pinstress Scene），不走剧情检查；Check 前两个动作先 FindNamedChild 找到这两个物体（直接从 Pause 跳过去变量是空的，场景激活不了）。针姬本体在 Boss 的 Dormant 里关了渲染（SetMeshRenderer 0），原版是 NPC Control 的 Wake 2（雪堆被打醒）把它打开、关掉睡觉的贴图；Accept 只在“坐着”（Is Sitting）时才开渲染。以前进场直接从 Snow Sleep 设到 Accept，Wake 2 没走，整场看不见针姬（0.10.1 玩家报“开打直接隐身”，以前的自检截图里也只看得到她的针）。现在进场后等 NPC Control 到 Snow Sleep，发原版自己的 TEST（Snow Sleep → Wake 1 → Wake 2 → Wake 3：醒来的动画、开渲染、关睡觉贴图），到 Meet Ready（醒了、等玩家对话）再设到 Accept（原版接受切磋那一步：关交互、进 Battle Start 给 Boss 发 START BATTLE）。不再自己关睡觉的贴图：Wake 1 要等它的动画放完。 门放在左侧平台 (32, 87.4)，朝右面对针姬。（到 0.10.7 门在右边 44.0、朝左；0.10.8，PR #2 挪到左侧平台。）",
+        "health": {
+          "Pinstress Boss": 800
+        },
         "door": [
           32.0,
           87.4
@@ -3137,6 +3315,9 @@
       },
       "arena": {
         "$comment": "flags.encountered 设 wokeGreyWarrior：醒过的守望者走重打分支 Refight Ready，Close Range 发 WAKE 开战。Refight Ready 先把自己往右平移 15（Translate x=15），Close Range（平移前 x 118.6–133.6，y -2.1–12.2）跟着到 x 133.6–148.6；地面在 y≈7.4（尸体标记 y 8.1），门放在平移后的范围里、地面上方。原来的门 (126.1, 5.0) 在地面以下。 进场检查里进场 1.5 秒左右挨的那一下不是落点的问题：Refight Pause 等 1 秒进 Away → Dig Pos 把自己挪到人的 x ±4 格（夹在 Dig Min X 和 Dig Max X 之间）→ Dig Out Antic 地面震 0.9 秒 → Dig Out 1 从沙里钻出来（sand_burst_effect_out）。这是它原版的开场招，追着人打，门挪到哪都一样（挪到 134.6 试过，一样 1.5 秒），门不动。",
+        "health": {
+          "Coral Warrior Grey": 1000
+        },
         "door": [
           137.0,
           9.5
@@ -3490,6 +3671,9 @@
       },
       "arena": {
         "$comment": "入侵版在 Invade Ready 等玩家坐椅子（BENCHREST）才出来；进场后替玩家发 BENCHREST。长椅在 (238.8, 6.9)，Boss 从右边冲进来、冲到 x<230 刹车（Charge To），这场的死亡复活点 Death Respawn Marker 在 (235.6, 7.8)，门放在那里。原来的门在右边入口 (312.4, 14.3)，离战斗点 80 多格，人不在 Can Nail Attack Range（半径 22）里，Protect From Below 让它对骨钉免疫。",
+        "health": {
+          "Skull King": 600
+        },
         "door": [
           235.6,
           9.0
@@ -3827,6 +4011,9 @@
       },
       "arena": {
         "$comment": "重打出场的蕾丝在 x 38.0，背景的 Silk_body 在 x 45.15。门放两者中间，在原生开场触发范围内。来历：到 0.10.7 门在 46.0（Intro Control 的 Start Range：x 38.7–59.8，y 3.6–32.7）；开战看 Intro Control 离开 Idle，之后的开场演出约 19 秒。0.10.8（PR #2）门挪到 41.6，演出期间用 holdInput 锁住输入。",
+        "health": {
+          "Lost Lace Boss": 2100
+        },
         "door": [
           41.6,
           8.0

@@ -156,12 +156,11 @@ internal sealed class LoomUI : MonoBehaviour
 
     // 万神殿的门：同一套挑战面板流程（打开、淡出、交还、开始），面板换成万神殿的（PantheonMenu），选的是束缚。
     private PantheonDoor? challengeDoor;
+    private Hk1BindingStand? bindingStand;
     private PantheonDef? challengePantheon;
+    private Hk1WorkshopMenu? workshopMenu;
     private Binding bindSel;
     private int panRow;
-
-    /// <summary>这次打开的是万神殿的面板（不是雕像的）。</summary>
-    private bool PantheonPanel => challengePantheon != null;
 
     // 挑战面板用游戏自己的界面（ChallengeMenu，原版样式）；搭不出来才退回下面的简易面板。
     private bool nativeOpen;
@@ -195,7 +194,11 @@ internal sealed class LoomUI : MonoBehaviour
     /// 打开万神殿的挑战面板（照前作 BossDoorChallengeUI：标题、说明、四个束缚、开始）。
     /// 门的交互已经收走了控制（和雕像一样），关面板时交还；选了“开始”就按选中的束缚开始连战。
     /// </summary>
-    internal void OpenPantheon(PantheonDoor d)
+    internal void OpenPantheon(PantheonDoor d) => OpenBindingMenu(d, null, Binding.None);
+
+    internal void OpenWorkshopBindings(Hk1BindingStand stand, Binding selected) => OpenBindingMenu(null, stand, selected);
+
+    private void OpenBindingMenu(PantheonDoor? door, Hk1BindingStand? stand, Binding selected)
     {
         if (challengeOpen || challengeClosing)
         {
@@ -204,31 +207,51 @@ internal sealed class LoomUI : MonoBehaviour
         challengeOpen = true;
         challengeStatue = null;
         challengeBoss = null;
-        challengeDoor = d;
-        challengePantheon = d.Def;
-        challengeId = d.Def.Id;
+        challengeDoor = door;
+        bindingStand = stand;
+        challengePantheon = door != null ? door.Def : null;
         challengePd = PlayerData.instance;
         challengeFrame = Time.frameCount;
         challengeHero = HeroController.instance;
         challengeControl = HeroController.ControlVersion;
-        bindSel = Binding.None;
+        bindSel = selected;
         panRow = 0;
         pendingStart = false;
         challengePausePrev = challengePd.disablePause;
         challengePd.disablePause = true;
-        GodhomeSaveData rec = GodhomePlugin.Instance.Records;
-        PantheonRecord? pr = rec.Pantheons.TryGetValue(d.Def.Id, out PantheonRecord? x) ? x : null;
-        nativeSession = PantheonMenu.Show(this, d.Def, pr, b =>
+        if (stand != null)
         {
-            bindSel = b;
-            CloseChallenge(true);
-        }, () => CloseChallenge(false));
+            nativeSession = 0;
+            workshopMenu = new Hk1WorkshopMenu(selected, OnWorkshopBindingsChanged, OnWorkshopHidden);
+            nativeOpen = true;
+            return;
+        }
+        GodhomeSaveData rec = GodhomePlugin.Instance.Records;
+        rec.Pantheons.TryGetValue(challengePantheon!.Id, out PantheonRecord? pr);
+        nativeSession = PantheonMenu.Show(this, challengePantheon, pr, b => ChooseBindings(b, true), () => CloseChallenge(false));
         nativeOpen = nativeSession > 0;
         if (!nativeOpen)
         {
             GodhomePlugin.Log.LogWarning("[Godhome] 游戏界面做的万神殿面板打不开，退回简易面板 / native pantheon menu unavailable, using the fallback panel");
         }
-        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿门 / pantheon door {d.Def.Id}{(nativeOpen ? "（原版界面 / native menu）" : "")}");
+        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿门 / pantheon door {challengePantheon.Id}{(nativeOpen ? "（原版界面 / native menu）" : "")}");
+    }
+
+    private void OnWorkshopHidden()
+    {
+        challengeOpen = false;
+        nativeOpen = false;
+        FinishChallenge();
+    }
+
+    private void OnWorkshopBindingsChanged(Binding selected)
+    {
+        if (challengeOpen && bindingStand != null && ModeController.Instance is { State: LoomState.Lobby } mc
+            && GameManager.instance.GetSceneNameString() == Hk1Lobby.Workshop)
+        {
+            mc.WorkshopBindings = selected;
+            bindingStand.Refresh(selected);
+        }
     }
 
     /// <summary>自检用：按指定束缚关万神殿面板（start = 开始，和在面板里选一样）。</summary>
@@ -238,9 +261,9 @@ internal sealed class LoomUI : MonoBehaviour
         CloseChallenge(start);
     }
 
-    private bool MenuOpenNow => PantheonPanel ? PantheonMenu.Open && PantheonMenu.Session == nativeSession : ChallengeMenu.Open && ChallengeMenu.Session == nativeSession;
+    private bool MenuOpenNow => challengePantheon != null ? PantheonMenu.Open && PantheonMenu.Session == nativeSession : ChallengeMenu.Open && ChallengeMenu.Session == nativeSession;
 
-    private bool MenuHide(Action closed) => PantheonPanel ? PantheonMenu.Hide(closed) : ChallengeMenu.Hide(closed);
+    private bool MenuHide(Action closed) => challengePantheon != null ? PantheonMenu.Hide(closed) : ChallengeMenu.Hide(closed);
 
     internal void OpenChallenge(Statue s)
     {
@@ -311,6 +334,14 @@ internal sealed class LoomUI : MonoBehaviour
             nativeOpen = false;
             challengeClosing = true;
             closingSince = Time.unscaledTime;
+            if (workshopMenu != null)
+            {
+                if (!workshopMenu.Hide())
+                {
+                    FinishChallenge();
+                }
+                return;
+            }
             int id = nativeSession;
             if (MenuHide(() =>
                 {
@@ -329,6 +360,8 @@ internal sealed class LoomUI : MonoBehaviour
     /// <summary>收尾：还暂停、藏鼠标、交还操作，需要的话开战。</summary>
     private void FinishChallenge()
     {
+        workshopMenu?.Dispose();
+        workshopMenu = null;
         challengeClosing = false;
         bool start = pendingStart;
         pendingStart = false;
@@ -340,6 +373,8 @@ internal sealed class LoomUI : MonoBehaviour
         challengeDoor = null;
         PantheonDef? pantheon = challengePantheon;
         challengePantheon = null;
+        Hk1BindingStand? stand = bindingStand;
+        bindingStand = null;
         if (challengePd != null && ReferenceEquals(challengePd, PlayerData.instance))
         {
             challengePd.disablePause = challengePausePrev;
@@ -347,7 +382,7 @@ internal sealed class LoomUI : MonoBehaviour
         challengePd = null;
         Cursor.visible = false;
         Cursor.lockState = CursorLockMode.Locked;
-        ReleaseControl(s, door);
+        ReleaseControl(s, door, stand);
         // 雕像（门）已经不在（大厅卸载了）、已经不在大厅就不开战。
         ModeController? mc = ModeController.Instance;
         if (start && pantheon != null && door != null && mc != null && mc.State == LoomState.Lobby)
@@ -365,7 +400,7 @@ internal sealed class LoomUI : MonoBehaviour
     /// 交还雕像（门）收走的控制：还在就走它的 EnableInteraction（游戏的 ControlVersion 规则）；
     /// 连同交互组件已经销毁，就按同一条规则自己还：同一个角色、期间没有别处收走过控制才还。
     /// </summary>
-    private void ReleaseControl(Statue? s, PantheonDoor? door)
+    private void ReleaseControl(Statue? s, PantheonDoor? door, Hk1BindingStand? stand)
     {
         StatueInteract? it = s != null ? s.Interact : null;
         PantheonDoorInteract? di = door != null ? door.Interact : null;
@@ -374,6 +409,11 @@ internal sealed class LoomUI : MonoBehaviour
         if (it != null)
         {
             it.Release();
+            return;
+        }
+        if (stand != null)
+        {
+            stand.Release();
             return;
         }
         if (di != null)
@@ -409,9 +449,9 @@ internal sealed class LoomUI : MonoBehaviour
             AbortChallenge("left the lobby state");
             return;
         }
-        if (PantheonPanel ? challengeDoor == null : challengeStatue == null)
+        if (challengeDoor == null && challengeStatue == null && bindingStand == null)
         {
-            AbortChallenge(PantheonPanel ? "door gone" : "statue gone");
+            AbortChallenge("interaction gone");
             return;
         }
         if (challengeClosing)
@@ -430,9 +470,32 @@ internal sealed class LoomUI : MonoBehaviour
             // 打开面板的这一帧：交互键（上）还算“刚按下”，不能当成选难度。
             return;
         }
+        if (workshopMenu != null)
+        {
+            try
+            {
+                if (!workshopMenu.Tick())
+                {
+                    ShowNotice(L.Get("HALL_BINDINGS_UNAVAILABLE"), 3f, true);
+                    AbortChallenge("workshop binding menu unavailable");
+                }
+                else if (InputHandler.Instance is { } input && input.inputActions.MenuCancel.WasPressed
+                    && UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject == null)
+                {
+                    CloseChallenge(false);
+                }
+            }
+            catch (Exception e)
+            {
+                GodhomePlugin.Log.LogError($"[Godhome] 手办屋束缚面板打不开 / workshop binding menu failed: {e}");
+                ShowNotice(L.Get("HALL_BINDINGS_UNAVAILABLE"), 3f, true);
+                AbortChallenge("workshop binding menu failed");
+            }
+            return;
+        }
         if (nativeOpen)
         {
-            if (PantheonPanel)
+            if (challengePantheon != null)
             {
                 PantheonMenu.Tick();
             }
@@ -475,7 +538,7 @@ internal sealed class LoomUI : MonoBehaviour
                 legacyInputOk = false;
             }
         }
-        if (PantheonPanel)
+        if (challengePantheon != null)
         {
             // 简易面板：五行（四个束缚、开始），上下选，确认套上 / 解开或开始。
             if (cancel)
