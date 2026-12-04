@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.3 (2026-12-04)
+
+macOS support, contributed by Nanagokyuu (PR #3). Gameplay is unchanged; saves and pantheon records carry over.
+
+- **The archive now includes `install.sh` for macOS.** Open Terminal in the extracted folder and run `bash install.sh`: it installs BepInExPack and the dependencies from Thunderstore (plus UnitySceneRepacker when Hollow Knight is installed), then copies the mod. `bash install.sh --uninstall` removes it, and `--game-dir "<game folder>"` points it at a game installed elsewhere. On Apple Silicon, launch through Rosetta 2 (see the README). Tested on macOS by the contributor. The Windows install is unchanged.
+- Hollow Knight is also found in the macOS and Linux Steam libraries and as `hollow_knight.app`. `Hk1GameDir` in the config may now be wrapped in quotes or point at `hollow_knight_Data` itself.
+- On macOS the Loom menus use PingFang, Hiragino Sans GB or STHeiti for Chinese text.
+
+支持 macOS，由 Nanagokyuu 贡献（PR #3）。玩法没有改动；存档不用动，万神殿纪录照常保留。
+
+- **压缩包里多了 macOS 用的 `install.sh`。** 在终端进入解压后的文件夹运行 `bash install.sh`：它会从 Thunderstore 装 BepInExPack 和前置插件（有前作时还装 UnitySceneRepacker），再复制模组。卸载用 `bash install.sh --uninstall`，游戏装在别处加 `--game-dir "游戏文件夹"`。Apple Silicon 要用 Rosetta 2 启动（见 README）。macOS 由贡献者实测。Windows 的安装方式没变。
+- 找前作时也会查 macOS、Linux 的 Steam 库和 `hollow_knight.app`。配置里的 `Hk1GameDir` 可以带引号，也可以直接填到 `hollow_knight_Data`。
+- macOS 上织忆界面的中文用苹方、冬青黑体或华文黑体显示。
+
 ## 0.12.2 (2026-12-03)
 
 - **The benches in the Hollow Knight Godhome lobby now restore silk and tools**, like the hot-spring bench at the pantheon rest stops. Sitting down refills your tools at once, and silk comes back one segment at a time at the Sylphsong pace, with its glow and sound. Before, these benches only restored health. Sitting, saving and getting up work as before. The Loom sanctum bench (used without Hollow Knight) already did this and is unchanged.

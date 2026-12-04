@@ -1760,7 +1760,7 @@ DataManager 1.2.2 的包根目录放 dll，另有 `plugins/languages/`；Install
   - Release v0.12.1 是 Latest，tag 在 1eb9c368；附件下载回来 SHA 一致，中文正常。说明见 `<工作目录>\tmp\notes-0.12.1.md`。
   - Thunderstore 没碰，私有仓库没有推送。
 
-### 第十九轮：前作神居大厅的长椅也回丝、补工具（2026-12-03，Claude，还没发布）
+### 第十九轮：前作神居大厅的长椅也回丝、补工具，0.12.2（2026-12-03，Claude）
 
 你的话：“只有温泉的椅子会回复灵丝和工具 神居的不会 修一下”。
 
@@ -1787,6 +1787,78 @@ DataManager 1.2.2 的包根目录放 dll，另有 `plugins/languages/`；Install
 - 还没测到：
   - 真人按键坐一次（自检是替玩家发“上”键的事件）；
   - 屋顶、手办屋那两张长椅（和前厅是同一个前作长椅，挂法一样）。
+
+#### 0.12.2 发布（12-03 12:52）
+
+你的话：“发布”。
+
+- 2c6065ee：版本号 0.12.2，CHANGELOG。
+- 发布包从干净的 2c6065ee 打：426734 字节，SHA-256 `926B828E47519F6F5DD51C8BD35722212BD056A785679F8D5AF078BBA14B79E3`，
+  留底 `builds\release-v0.12.2\`，软依赖检查通过。
+- 用它复测有前作的 p1：12/12 场、61/61 项（`<工作目录>\tmp\r17\chain-122rel-hk1`）。
+  - 大厅长椅回满丝、工具用了 5.2 秒。
+  - 槽 3 还原 0 不一致，槽 1/2/4 没变，配置是原来的。
+  - 这次启动时 <桌面账户> 的会话是 Active（RDP 在线）。我是在启动的同一条命令里查的会话，没有先单独查。
+- 发布：
+  - 公开仓库导出 `<工作目录>\tmp\export-0.12.2`（来自 2c6065ee，162 个文件，扫描干净），改了 7 个文件（没放 thunderstore.yml）。
+  - 提交 4fa73a7（passionsugar 的 noreply，没有 Co-Authored-By），快进推送 `1eb9c36..4fa73a7`。
+  - Release v0.12.2 是 Latest，tag 在 4fa73a7e；附件下载回来 SHA 一致，中文正常。说明见 `<工作目录>\tmp\notes-0.12.2.md`。
+  - Thunderstore 没碰，私有仓库没有推送，PR #2 没动。
+
+### 第二十轮：合入公开仓库 PR #3（macOS 支持，Nanagokyuu）（2026-12-04，Claude）
+
+你的话：“审查一下新的pr”“用中英双语回复作者吧”“回复了 审查吧 你觉得没问题就合并”。
+
+- PR #3 是 Nanagokyuu 提的。代码由 Gemini 写，作者在 M4 Pro 的 Mac 上实测过。内容：
+  - macOS 一键安装脚本 `packaging/install.sh`；
+  - `Hk1Probe` 认 `hollow_knight.app` 和 Mac/Linux 的 Steam 库；
+  - macOS 中文字体回退；
+  - 脚本跨平台；
+  - README 和安装说明。
+  - PR #2 已经由作者 TwilightLZH 在 12-03 自己关掉，没有合并。
+- 第一次审查（17363dfb）：
+  - 必须修：`install.sh` 手动填路径那一段把提示写到 stdout，提示被 `GAME_DIR="$(find_game)"` 一起收进变量。
+    - 结果路径前面拼上了提示文字，第一段 273 字节，超过 macOS 文件名的 255 字节上限，所以一定装不上。
+    - 拖进终端的路径带 `\ `，`read -r` 原样保留，也认不出。
+  - 可选：
+    - 临时目录是在子 shell 里建的，退出时清不掉；
+    - 在 Windows 上打的包，0755 写在 MS-DOS 平台的条目上，有的解压工具不认；
+    - 前作判断认任意 `*.app`；
+    - 缺 dylib 时提示成“旧版本”。
+  - 排除：`pgrep -x` 进程名截断。查了 Apple 的 pkill.c，新版按 argv[0] 的文件名匹配。
+  - Codex（astra xhigh）刚开始就用完了额度，没有给出结论。
+  - 用 passionsugar 发了中英双语的审查意见（issuecomment-7383824481）。
+- 作者在 d63b2e2 里五条都改了，复审没有问题：
+  - 提示改成 `>&2`，`read` 去掉了 `-r`；
+  - 主进程先建临时目录；
+  - 只认 `hollow_knight_Data` 和 `hollow_knight.app`；
+  - 缺 dylib 时单独提示。
+- 私有仓库 7f025bda：PR 的 11 个文件逐个核对过，和 PR 一致；`install.sh` 是 100755。
+- 实测（`<工作目录>\tmp\r18`；每次之后槽 3 还原 0 不一致，槽 1/2/4 没变，配置是原来的）：
+  - 打包：
+    - 0 个错误；
+    - 包里的 `install.sh` 是 UTF-8 无 BOM、LF、0755，`{VERSION}` 换成了 0.12.2；
+    - `install.ps1` 照旧是 BOM、CRLF，用它装进测试游戏正常。
+  - `chain-pr3-hk1`，有前作，p1：12/12 场、61/61 项。
+    - 自动找到前作目录 `<空洞骑士游戏目录>`；
+    - 大厅长椅 5.5 秒回满丝和工具。
+  - `chain-pr3-nohk1`，没有 Repacker，p1：12/12 场、51/51 项。
+  - 进场警告 3 场和 4 场，都在恢复操作之后，和 0.12.2 那几次差不多。
+  - 启动前单独查了会话，<桌面账户> 是 Disc。
+- 公开仓库：
+  - 导出到 `<工作目录>\tmp\export-pr3`（来自 7f025bda，扫描干净）。
+  - 在 `godhome-public` 本地用 `git merge --no-ff` 合并 PR 头 d63b2e2。
+    - 合并提交 b2300a5，作者是 passionsugar 的 noreply，没有 Co-Authored-By；
+    - 作者的 5 个提交都保留。
+  - 合并后和导出逐字节一致，只差两处：
+    - PROGRESS.md（0.12.2 的发布记录，下次导出时带上）；
+    - thunderstore.yml（照旧不放）。
+  - 快进推送 `4fa73a7..b2300a5`。GitHub 上 PR #3 显示 merged：是推送合入的，没用网页上的合并按钮。
+- 没有发版：最新 Release 还是 v0.12.2，包里没有 `install.sh`。
+  main 的 README 已经写了 macOS 用 `bash install.sh`，要等下一个版本发布后才对得上。
+- 还没测到：
+  - macOS 本身（我们没有 Mac，只能靠作者的实测）；
+  - `install.sh` 只读过，没在 bash 里跑过。
 
 ## 万神殿（2026-11-23，插件 0.8.0）
 
