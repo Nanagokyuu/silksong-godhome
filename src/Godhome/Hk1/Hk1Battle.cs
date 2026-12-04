@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using BepInEx;
-using HarmonyLib;
 using HutongGames.PlayMaker;
 using UnityEngine;
 using UnityEngine.ResourceManagement.AsyncOperations;
@@ -133,7 +132,7 @@ internal static class Hk1Battle
             }
             else
             {
-                template = FindPrefab(h.Result, out string where);
+                template = Hk1Assets.FindPrefab(h.Result, PrefabName, out string where);
                 failure = template == null ? $"载体 {h.Result.name} 的 FSM 参数里没有 {PrefabName} / no {PrefabName} in the holder's fsm params" : "";
                 if (template != null)
                 {
@@ -152,39 +151,6 @@ internal static class Hk1Battle
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 前作连战转场用不了，照旧用丝之歌的淡入淡出 / hk1 battle transitions unavailable, using the plain fade: {failure}");
         }
-    }
-
-    private static readonly AccessTools.FieldRef<ActionData, List<Object>> UnityObjects = AccessTools.FieldRefAccess<ActionData, List<Object>>("unityObjectParams");
-    private static readonly AccessTools.FieldRef<ActionData, List<FsmGameObject>> FsmGameObjects = AccessTools.FieldRefAccess<ActionData, List<FsmGameObject>>("fsmGameObjectParams");
-
-    /// <summary>在物体（没实例化的预制体）的 FSM 序列化参数里找 gg_battle_transitions（CreateObject 的 gameObject 参数）。</summary>
-    private static GameObject? FindPrefab(GameObject holder, out string where)
-    {
-        where = "";
-        foreach (PlayMakerFSM pm in holder.GetComponentsInChildren<PlayMakerFSM>(true))
-        {
-            Fsm? f = pm.FsmTemplate != null ? pm.FsmTemplate.fsm : pm.Fsm;
-            if (f?.States == null)
-            {
-                continue;
-            }
-            foreach (FsmState st in f.States)
-            {
-                ActionData? ad = st?.ActionData;
-                if (ad == null)
-                {
-                    continue;
-                }
-                GameObject? go = UnityObjects(ad)?.OfType<GameObject>().FirstOrDefault(o => o != null && o.name == PrefabName)
-                    ?? FsmGameObjects(ad)?.Select(v => v?.Value).FirstOrDefault(o => o != null && o.name == PrefabName);
-                if (go != null)
-                {
-                    where = $"{pm.name} / {f.Name} / {st!.Name}";
-                    return go;
-                }
-            }
-        }
-        return null;
     }
 
     // ───────────────────────────── 进来 ─────────────────────────────

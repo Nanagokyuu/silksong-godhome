@@ -2075,7 +2075,8 @@ internal sealed partial class DebugTools : MonoBehaviour
                 }
                 PlayerData rpd = PlayerData.instance;
                 Check("休息点织针等级 / needle at rest", rpd.nailUpgrades == runNeedle, $"{rpd.nailUpgrades}/{runNeedle}");
-                Check($"休息点 / rest stop before {b.Id}", rpd.health == rpd.CurrentMaxHealth, $"{GameManager.instance.GetSceneNameString()}，hp {rpd.health}/{rpd.CurrentMaxHealth}，束缚 / bindings {Bindings.Describe(Bindings.Active)}");
+                int expectedHealth = hk1 ? carried : rpd.CurrentMaxHealth;
+                Check($"休息点 / rest stop before {b.Id}", rpd.health == expectedHealth, $"{GameManager.instance.GetSceneNameString()}，hp {rpd.health}/{rpd.CurrentMaxHealth}，束缚 / bindings {Bindings.Describe(Bindings.Active)}");
                 if (hk1)
                 {
                     // 前作神居：休息点照前作是温泉。

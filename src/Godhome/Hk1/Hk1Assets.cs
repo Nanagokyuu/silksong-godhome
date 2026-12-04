@@ -1,8 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using HarmonyLib;
+using HutongGames.PlayMaker;
+using UnityEngine;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceLocations;
 using UnitySceneRepacker;
+using Object = UnityEngine.Object;
 
 namespace Godhome;
 
@@ -17,8 +23,8 @@ internal static class Hk1Assets
     /// <summary>重新打包的名字（缓存里按它分开；试验用的另起名字，免得两份请求互相覆盖）。</summary>
     internal const string PackName = "godhome-hk1";
 
-    /// <summary>要打包的前作场景：前厅、前厅屋顶（第五扇门）、手办屋、万神殿的休息点（温泉 GG_Spa）。</summary>
-    internal static readonly string[] Scenes = { Hk1Lobby.Atrium, Hk1Lobby.Roof, Hk1Lobby.Workshop, Hk1Lobby.Spa };
+    /// <summary>要打包的前作场景：前厅、屋顶、手办屋、万神殿的温泉和前厅左侧的蓝血房。</summary>
+    internal static readonly string[] Scenes = { Hk1Lobby.Atrium, Hk1Lobby.Roof, Hk1Lobby.Workshop, Hk1Lobby.Spa, Hk1Lobby.BlueRoom };
 
     /// <summary>
     /// 前作连战转场特效（gg_battle_transitions）的“载体”：手办屋里复仇蝇雕像的回程门，它的“Return from boss” FSM 在 Transition Wait 里
@@ -30,6 +36,7 @@ internal static class Hk1Assets
 
     private static object? assets;
     private static object? transitionsAsset;
+    private static object? bindingsAsset;
 
     /// <summary>
     /// 带着载体打包失败过（插件找不到这个物体时整份包都失败）：已经不带它重新打包了。
@@ -101,6 +108,7 @@ internal static class Hk1Assets
             requested[s] = a.RequestScene(s);
         }
         transitionsAsset = withHolder ? a.Request(TransitionsHolder.Scene, TransitionsHolder.Path) : null;
+        bindingsAsset = withHolder ? a.Request(Hk1Lobby.Atrium, "GG_Challenge_Door/Door/Unlocked Set/Inspect") : null;
         a.Prepare();
         assets = a;
     }
@@ -130,26 +138,63 @@ internal static class Hk1Assets
     }
 
     /// <summary>开始加载连战转场特效的载体（打包好以后）。用不了返回 null。句柄一直留着（放掉的话包会卸载，特效的图和声音跟着没了）。</summary>
-    internal static UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<UnityEngine.GameObject>? LoadTransitionsHolder()
+    internal static AsyncOperationHandle<GameObject>? LoadTransitionsHolder() => LoadHolder(transitionsAsset, "battle transitions");
+
+    internal static AsyncOperationHandle<GameObject>? LoadBindingsHolder() => LoadHolder(bindingsAsset, "binding effects");
+
+    private static AsyncOperationHandle<GameObject>? LoadHolder(object? asset, string name)
     {
-        if (Failed || transitionsAsset == null)
+        if (Failed || asset == null)
         {
             return null;
         }
         try
         {
             holderLoaded = true;
-            return LoadAsset(transitionsAsset);
+            return LoadAsset(asset);
         }
         catch (Exception e)
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 前作连战转场特效加载不了 / hk1 battle transitions failed to load: {e.GetBaseException().Message}");
+            GodhomePlugin.Log.LogWarning($"[Godhome] 前作特效加载不了 / hk1 {name} failed to load: {e.GetBaseException().Message}");
             return null;
         }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<UnityEngine.GameObject> LoadAsset(object ra) => ((RepackedAsset)ra).Load();
+
+    private static readonly AccessTools.FieldRef<ActionData, List<Object>> UnityObjects = AccessTools.FieldRefAccess<ActionData, List<Object>>("unityObjectParams");
+    private static readonly AccessTools.FieldRef<ActionData, List<FsmGameObject>> FsmGameObjects = AccessTools.FieldRefAccess<ActionData, List<FsmGameObject>>("fsmGameObjectParams");
+
+    /// <summary>从载体的 FSM 序列化参数取预制体，无需实例化场景对象。</summary>
+    internal static GameObject? FindPrefab(GameObject holder, string name, out string where)
+    {
+        where = "";
+        foreach (PlayMakerFSM pm in holder.GetComponentsInChildren<PlayMakerFSM>(true))
+        {
+            Fsm? f = pm.FsmTemplate != null ? pm.FsmTemplate.fsm : pm.Fsm;
+            if (f?.States == null)
+            {
+                continue;
+            }
+            foreach (FsmState st in f.States)
+            {
+                ActionData? ad = st?.ActionData;
+                if (ad == null)
+                {
+                    continue;
+                }
+                GameObject? go = UnityObjects(ad)?.OfType<GameObject>().FirstOrDefault(o => o != null && o.name == name)
+                    ?? FsmGameObjects(ad)?.Select(v => v?.Value).FirstOrDefault(o => o != null && o.name == name);
+                if (go != null)
+                {
+                    where = $"{pm.name} / {f.Name} / {st!.Name}";
+                    return go;
+                }
+            }
+        }
+        return null;
+    }
 
     /// <summary>这个场景是不是前作的、在这份包里。</summary>
     internal static bool Has(string scene) => requested.ContainsKey(scene);

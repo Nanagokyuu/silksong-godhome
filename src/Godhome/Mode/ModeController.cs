@@ -62,6 +62,9 @@ internal sealed class ModeController : MonoBehaviour
     /// <summary>这一场的难度：0 素织（原版）、1 重织（受到的伤害翻倍）、2 断丝（挨一下就断）。</summary>
     internal int CurrentTier { get; private set; }
 
+    /// <summary>本次进手办屋选中的束缚。只在雕像开战时套用，回馆保留，离馆或退出存档时清空。</summary>
+    internal Binding WorkshopBindings { get; set; }
+
     /// <summary>从哪尊雕像（或哪扇万神殿的门，见 DoorSpot）开的战：回大厅时从它前面的回程门进来。名录、自检开的战没有。</summary>
     private string? returnStatue;
 
@@ -255,7 +258,7 @@ internal sealed class ModeController : MonoBehaviour
                 // 措辞不说“附加”：进错主场景时也会到这里（第三轮 #12），括号里是加载方式。
                 GodhomePlugin.Log.LogWarning($"[Godhome] 战斗中加载了这一场以外的场景 / a scene outside this fight was loaded during it: {scene.name} ({mode})");
             }
-            // 前作神居的三个房间（不在休息、战斗里）：关掉前作的复活触发器、修交互，布置雕像或门。
+            // 前作神居的大厅房间（不在休息、战斗里）：关掉前作的复活触发器、修交互，布置雕像或门。
             if (Hk1Lobby.IsHub(scene.name))
             {
                 if (Hk1Lobby.Decide() && State is not (LoomState.ToRest or LoomState.Rest or LoomState.ToFight or LoomState.Fight))
@@ -719,6 +722,7 @@ internal sealed class ModeController : MonoBehaviour
                 GodhomePlugin.Log.LogError($"[Godhome] 模式重置时这一步出错 / mode reset step failed ({what}): {e}");
             }
         }
+        WorkshopBindings = Binding.None;
         Step("hero recovery", heroRecovery.Clear);
         Step("bindings", () => Bindings.Clear("mode reset / 模式重置"));
         Step("snapshot", SaveGuard.Clear);
@@ -834,7 +838,7 @@ internal sealed class ModeController : MonoBehaviour
     /// </summary>
     private void RestoreForLobby(string why)
     {
-        // 回大厅的每条路都经过这里：万神殿的束缚这时解开。
+        // 回大厅的每条路都经过这里：连战和手办屋的战斗束缚都在这里解开。
         Bindings.Clear(why);
         if (!SaveGuard.Active)
         {
@@ -929,6 +933,10 @@ internal sealed class ModeController : MonoBehaviour
 
     private void OnLobbyArrive(string scene)
     {
+        if (scene != Hk1Lobby.Workshop)
+        {
+            WorkshopBindings = Binding.None;
+        }
         // 走门只在前作神居里算数：前作神居中途放弃了（转场超时），迟到的到达按正常回大厅处理（审查）。
         bool walk = hubWalk && Hk1Lobby.Active;
         hubWalk = false;
@@ -1159,6 +1167,11 @@ internal sealed class ModeController : MonoBehaviour
         }
         CurrentTier = Mathf.Clamp(tier, 0, 2);
         returnStatue = statue;
+        if (WorkshopBindings != Binding.None && statue != null && Hk1Lobby.Active && GodhomeSave.IsGodhome(GameManager.instance)
+            && GameManager.instance.GetSceneNameString() == Hk1Lobby.Workshop && Hk1Hall.SlotNamed(statue) != null)
+        {
+            Bindings.Apply(WorkshopBindings, GameManager.instance.playerData, "workshop " + b.Id);
+        }
         GodhomePlugin.Log.LogInfo($"[Godhome] 开始重温 / reliving {b.Id}（{L.Get("TIER_" + CurrentTier)}{(statue != null ? "，雕像 / statue " + statue : "")}）");
         BeginBoss(b, heal: true, null);
     }
@@ -1314,8 +1327,22 @@ internal sealed class ModeController : MonoBehaviour
         {
             return;
         }
-        PlayerData pd = GameManager.instance.playerData;
-        Run.Carry = (pd.health, pd.silk, pd.healthBlue);
+        GameManager gm = GameManager.instance;
+        PlayerData pd = gm.playerData;
+        PantheonRun run = Run;
+        run.Carry = (pd.health, pd.silk, pd.healthBlue + gm.QueuedBlueHealth);
+        run.CarrySupply = new RunToolSupply(pd);
+        // 蓝虫的吸收动画还没结束就走门时，游戏在 UnloadingLevel 才把这格蓝血排进 HUD。
+        // 此时已击杀的蓝虫先收到事件，再补记它们交付的蓝血。
+        gm.UnloadingLevel += FinishAbsorption;
+        void FinishAbsorption()
+        {
+            gm.UnloadingLevel -= FinishAbsorption;
+            if (ReferenceEquals(Run, run) && run.Carry is { } carry)
+            {
+                run.Carry = (carry.Hp, carry.Silk, Math.Max(carry.Blue, pd.healthBlue + gm.QueuedBlueHealth));
+            }
+        }
         GodhomePlugin.Log.LogInfo($"[Godhome] 离开休息点 / leaving the rest stop → {Run.Current.Id}");
         BeginBoss(Run.Current, heal: false, redirect);
     }
@@ -1345,6 +1372,7 @@ internal sealed class ModeController : MonoBehaviour
         int hp = pd.health;
         int silk = pd.silk;
         int blue = pd.healthBlue;
+        int queuedBlue = GameManager.instance.QueuedBlueHealth;
         // 身上的配装（休息点长椅上可能换过）：拷回快照以后放回去（Codex 审计 0.10.3 F03）。
         RunGear gear = RunGear.Take(pd);
         if (run.FightGear != null && run.FightGear.Differs(pd))
@@ -1358,6 +1386,7 @@ internal sealed class ModeController : MonoBehaviour
         try
         {
             var supply = new RunToolSupply(pd);
+            run.CarrySupply = rest && Hk1Spa.Usable ? supply : null;
             SaveGuard.RestoreKeep(GameManager.instance, "pantheon next / 万神殿下一场");
             Bindings.ReapplyNeedleLevel(pd);
             supply.Restore(pd);
@@ -1389,7 +1418,7 @@ internal sealed class ModeController : MonoBehaviour
         // 不能挪到新场景 FinishedEnteringScene 后，那时新 Boss 的开场可能已经拿走控制。
         heroRecovery.LeaveFight(GameManager.instance, fightSerial, "pantheon next / 万神殿下一场");
         // 血、丝、蓝血和换场前一样（HUD 显示的就是这些），不用刷新 HUD。
-        run.Carry = (pd.health, pd.silk, pd.healthBlue);
+        run.Carry = (pd.health, pd.silk, pd.healthBlue + queuedBlue);
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿下一场 / pantheon next: {run}，带过去 / carried hp {pd.health}、silk {pd.silk}、blue {pd.healthBlue}{(gearChanged ? "、换过的配装 / changed loadout" : "")}{(rest ? "，先去休息点 / resting first" : "")}");
         if (rest)
         {
@@ -1898,22 +1927,24 @@ internal sealed class ModeController : MonoBehaviour
         {
             return;
         }
-        Run.Carry = null;
         PlayerData pd = PlayerData.instance;
         HeroController hero = HeroController.SilentInstance;
         if (pd == null || hero == null)
         {
             return;
         }
+        Run.Carry = null;
+        Run.CarrySupply?.Restore(pd);
+        Run.CarrySupply = null;
         int wantHp = Mathf.Clamp(hp, 1, Mathf.Max(1, pd.CurrentMaxHealth));
         int wantSilk = Mathf.Clamp(silk, 0, Mathf.Max(0, pd.CurrentSilkMax));
         int wantBlue = Mathf.Max(0, blue);
-        if (pd.health == wantHp && pd.silk == wantSilk && pd.healthBlue == wantBlue)
+        bool blueChanged = pd.healthBlue + GameManager.instance.QueuedBlueHealth != wantBlue;
+        if (pd.health == wantHp && pd.silk == wantSilk && !blueChanged)
         {
             return;
         }
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿：进场后改回带过来的血和丝 / pantheon: restoring carried hp {pd.health}→{wantHp}, silk {pd.silk}→{wantSilk}, blue {pd.healthBlue}→{wantBlue} after entering");
-        bool blueChanged = pd.healthBlue != wantBlue;
         pd.health = wantHp;
         pd.silk = wantSilk;
         hero.RefreshSilk();
@@ -1938,13 +1969,14 @@ internal sealed class ModeController : MonoBehaviour
             pd.healthBlue = want;
             return;
         }
+        gm.QueuedBlueHealth = Math.Min(gm.QueuedBlueHealth, Math.Max(0, want - pd.healthBlue));
         if (pd.healthBlue > want)
         {
             EventRegister.SendEvent(EventRegisterEvents.UpdateBlueHealth);
             // HUD 不在收这个事件的状态时也要清零。
             hero.UpdateBlueHealth();
         }
-        int add = want - pd.healthBlue;
+        int add = want - pd.healthBlue - gm.QueuedBlueHealth;
         for (int i = 0; i < add; i++)
         {
             gm.AddBlueHealthQueued();
@@ -2019,7 +2051,7 @@ internal sealed class ModeController : MonoBehaviour
                 if (Hk1Lobby.Decide())
                 {
                     string? saved = GodhomePlugin.Instance.SaveData?.HubBenchScene;
-                    bool hasBench = saved != null && Hk1Lobby.IsHub(saved);
+                    bool hasBench = Hk1Lobby.HasHubBench(saved);
                     scene = hasBench ? saved! : Hk1Lobby.Atrium;
                     marker = hasBench ? Hk1Lobby.BenchMarker(scene) : Hk1Lobby.ArriveMarker;
                     gm.playerData.respawnScene = scene;
@@ -2334,18 +2366,27 @@ internal sealed class ModeController : MonoBehaviour
                     }));
                     break;
                 }
-                // 回血和补工具仍在到场时做。保留上一场剩余的丝，由长椅的风灵谣恢复。
                 SaveGuard.SuppressLevelState = false;
                 SetState(LoomState.Rest);
                 SetDeathRespawnToLobby();
-                if (Run.Carry is { } carry)
+                if (scene == Hk1Lobby.Spa)
                 {
-                    gm.playerData.silk = Mathf.Clamp(carry.Silk, 0, gm.playerData.CurrentSilkMax);
-                    HeroController.SilentInstance?.RefreshSilk();
-                    Run.Carry = null;
+                    ReapplyCarry();
                 }
-                HeroController.SilentInstance?.MaxHealth();
-                RunToolSupply.RefillAtRest(gm.playerData);
+                else
+                {
+                    // 备用休息房直接在本作长椅上醒来，照原来的规则补给。
+                    if (Run.Carry is { } carry)
+                    {
+                        gm.playerData.silk = Mathf.Clamp(carry.Silk, 0, gm.playerData.CurrentSilkMax);
+                        HeroController.SilentInstance?.RefreshSilk();
+                        Run.Carry = null;
+                    }
+                    Run.CarrySupply = null;
+                    HeroController.SilentInstance?.MaxHealth();
+                    RunToolSupply.RefillAtRest(gm.playerData);
+                }
+                PantheonLifeblood.Arrive(SceneManager.GetSceneByName(scene));
                 GodhomePlugin.Log.LogInfo($"[Godhome] 到了休息点 / at the rest stop: {scene}（下一场 / next {Run.Current.Id}，{Run}）");
                 if (scene == Hk1Lobby.Spa)
                 {

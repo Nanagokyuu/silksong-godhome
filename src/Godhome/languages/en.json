@@ -36,6 +36,9 @@
     "CH_KEYS":  "Up/Down choose  Enter begin  Esc leave  (mouse works too)",
     "CH_CANCEL":  "Leave",
     "PAN_BEGIN":  "Begin",
+    "HALL_BINDINGS":  "Bindings",
+    "HALL_BINDINGS_UNAVAILABLE":  "The bindings panel could not open. Please try again.",
+    "HALL_BINDINGS_DESC":  "Selected bindings apply only to boss challenges during this visit.",
     "PAN_BINDINGS":  "Bindings",
     "HK1_GG_SUMMARY_TITLE":  "Hall of Statues",
     "PAN_LOCKED":  "A cage of bone still seals this door: complete the other four pantheons first.",
@@ -49,8 +52,8 @@
     "BIND_MASK":  "Mask",
     "BIND_TOOLS":  "Tools",
     "BIND_SILK":  "Silk",
-    "BIND_DESC_NEEDLE":  "Caps the Needle at upgrade level {0} for this Pantheon run",
-    "BIND_DESC_MASK":  "Caps your masks at {0} for this Pantheon run",
-    "BIND_DESC_TOOLS":  "Every tool falls silent for this Pantheon run",
-    "BIND_DESC_SILK":  "Caps your spool at {0} silk for this Pantheon run"
+    "BIND_DESC_NEEDLE":  "Caps the Needle at upgrade level {0} for this challenge",
+    "BIND_DESC_MASK":  "Caps your masks at {0} for this challenge",
+    "BIND_DESC_TOOLS":  "Every tool falls silent for this challenge",
+    "BIND_DESC_SILK":  "Caps your spool at {0} silk for this challenge"
 }

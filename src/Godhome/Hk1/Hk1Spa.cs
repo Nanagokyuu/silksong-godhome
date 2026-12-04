@@ -12,7 +12,7 @@ namespace Godhome;
 
 /// <summary>
 /// [Godhome] 用前作神居时，万神殿的休息点照前作是温泉 GG_Spa（重新打包的前作场景，从前作 Boss 场景都有的 door_dreamEnter 进来）。
-/// 到场回血、补工具，坐上长椅后由风灵谣恢复丝。从出口走出去就进下一场。
+/// 到场保留上一战的状态，泡温泉逐渐回血、回丝，坐稳长椅可回满血、补工具。从出口走出去就进下一场。
 ///
 /// 温泉里有前作的场景控制器（BossSceneController，丝之歌里还有这个类）：
 /// - 照前作 BossSequenceController 进下一场前设好 SetupEvent，不然 Awake 去读存档里的前作连战（currentBossSequence）、报错；
@@ -92,6 +92,8 @@ internal static class Hk1Spa
     {
         ClearSetup();
         GameObject[] roots = scene.GetRootGameObjects();
+        PantheonLifeblood.PrepareSpa(roots);
+        Hk1HotSpring.Prepare(roots);
         (int triggers, int debug, int fsms) = Hk1Lobby.Sanitize(roots);
         Hk1Lobby.LowerBlurPlanes(roots);
         // 入口门 door_dreamEnter 是门型转场点：照前作不能交互（不然站在入口有“交谈”，按上从入口“进门”）。

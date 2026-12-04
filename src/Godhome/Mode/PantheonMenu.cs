@@ -204,25 +204,30 @@ internal static class PantheonMenu
         }
     }
 
+    internal static string Description(Binding binding)
+    {
+        BindingParams bp = PantheonCatalog.Bindings;
+        return binding switch
+        {
+            Binding.Needle => L.F("BIND_DESC_NEEDLE", bp.NeedleMaxLevel),
+            Binding.Mask => L.F("BIND_DESC_MASK", bp.MaxMasks),
+            Binding.Tools => L.Get("BIND_DESC_TOOLS"),
+            _ => L.F("BIND_DESC_SILK", bp.MaxSilk),
+        };
+    }
+
     private static void UpdateHint(Selectable? sel)
     {
         if (hint == null || def == null)
         {
             return;
         }
-        BindingParams bp = PantheonCatalog.Bindings;
         string text = "";
         for (int i = 0; i < 4; i++)
         {
             if (binds[i] != null && sel == binds[i])
             {
-                text = Order[i] switch
-                {
-                    Binding.Needle => L.F("BIND_DESC_NEEDLE", bp.NeedleMaxLevel),
-                    Binding.Mask => L.F("BIND_DESC_MASK", bp.MaxMasks),
-                    Binding.Tools => L.Get("BIND_DESC_TOOLS"),
-                    _ => L.F("BIND_DESC_SILK", bp.MaxSilk),
-                };
+                text = Description(Order[i]);
             }
         }
         if (begin != null && sel == begin)

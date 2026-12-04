@@ -36,6 +36,9 @@
     "CH_KEYS":  "↑↓ 选择织法　Enter 开始　Esc 离开　（也可以用鼠标）",
     "CH_CANCEL":  "离开",
     "PAN_BEGIN":  "开始",
+    "HALL_BINDINGS":  "束缚",
+    "HALL_BINDINGS_UNAVAILABLE":  "暂时无法打开束缚面板，请再试一次",
+    "HALL_BINDINGS_DESC":  "选中的束缚仅作用于本次本屋内的boss挑战",
     "PAN_BINDINGS":  "束缚",
     "HK1_GG_SUMMARY_TITLE":  "忆像长廊",
     "PAN_LOCKED":  "这扇门还被骨笼封着：先完成另外四座万神殿。",
@@ -49,8 +52,8 @@
     "BIND_MASK":  "面具",
     "BIND_TOOLS":  "工具",
     "BIND_SILK":  "灵丝",
-    "BIND_DESC_NEEDLE":  "连战期间，织针等级最高为 {0} 级",
-    "BIND_DESC_MASK":  "连战期间，面具最多 {0} 格",
-    "BIND_DESC_TOOLS":  "连战期间，所有工具都失去作用",
-    "BIND_DESC_SILK":  "连战期间，灵丝轴最多 {0} 格"
+    "BIND_DESC_NEEDLE":  "挑战期间，织针等级最高为 {0} 级",
+    "BIND_DESC_MASK":  "挑战期间，面具最多 {0} 格",
+    "BIND_DESC_TOOLS":  "挑战期间，所有工具都失去作用",
+    "BIND_DESC_SILK":  "灵丝轴至多 {0} 格"
 }

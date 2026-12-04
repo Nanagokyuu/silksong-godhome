@@ -175,6 +175,14 @@ internal static class Hk1PlayerData
         }
         switch (name)
         {
+            case "blueRoomDoorUnlocked":
+            case "blueRoomActivated":
+                if (!GodhomeSave.IsGodhome(GameManager.UnsafeInstance))
+                {
+                    return false;
+                }
+                value = PantheonLifeblood.SeedCount(GodhomePlugin.Instance.Records) > 0;
+                return true;
             case "finalBossDoorUnlocked":
                 value = Hk1Doors.Unlocked(Hk1Doors.FinalDoor);
                 return true;
@@ -194,7 +202,24 @@ internal static class Hk1PlayerData
         return false;
     }
 
-    internal static bool Handles(string name) => Hk1Lobby.Active && name is "finalBossDoorUnlocked" or "bossDoorCageUnlocked";
+    internal static bool Handles(string name) => Hk1Lobby.Active && (name is "finalBossDoorUnlocked" or "bossDoorCageUnlocked"
+        || ((name is "blueRoomDoorUnlocked" or "blueRoomActivated") && GodhomeSave.IsGodhome(GameManager.UnsafeInstance)));
+}
+
+// 前作蓝门的八个锁位和门外的十六盏灯都走这一个计数入口。丝之歌的 PlayerData 没有前作的通关字段。
+[HarmonyPatch(typeof(BossSequenceBindingsDisplay), nameof(BossSequenceBindingsDisplay.CountBindings))]
+internal static class Hk1BindingCountPatch
+{
+    private static bool Prefix(ref int total, ref int completed)
+    {
+        if (!Hk1Lobby.Active || !GodhomeSave.IsGodhome(GameManager.UnsafeInstance))
+        {
+            return true;
+        }
+        total = PantheonCatalog.All.Count * PantheonMenu.Order.Length;
+        completed = PantheonLifeblood.CompletedBindings(GodhomePlugin.Instance.Records);
+        return false;
+    }
 }
 
 [HarmonyPatch(typeof(PlayerData), nameof(PlayerData.GetBool))]

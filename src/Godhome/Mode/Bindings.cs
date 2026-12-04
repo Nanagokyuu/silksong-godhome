@@ -26,10 +26,10 @@ internal enum Binding
 }
 
 /// <summary>
-/// [Godhome] 万神殿的束缚。只在一次万神殿连战期间生效（ModeController 开始时 Apply、结束或作废时 Clear）。
+/// [Godhome] 万神殿的束缚。在万神殿连战或手办屋雕像挑战期间生效（ModeController 开始时 Apply、结束或作废时 Clear）。
 /// 面具、工具、灵丝不改存档数据，全部用补丁在读取的地方改结果（存档里的装备、上限都原样留着）。
 /// 织针是例外（0.10.8，PR #2）：连战期间直接压低实时数据里的 nailUpgrades。存档不受影响：快照在 Apply 之前拍
-/// （ModeController.StartPantheon），战斗期间存档只写快照；Clear 时改回原来的等级。
+/// （ModeController.StartPantheon / StartFight），战斗期间存档只写快照；Clear 时改回原来的等级。
 ///
 /// - 织针：到 0.10.7 是补丁 PlayerData.nailDamage 的 getter（照前作 BossSequence：伤害封顶 13、不超过封顶的打八折）。
 ///   丝之歌里织针等级不只管 nailDamage：HealthManager.ApplyDamageScaling 按 nailUpgrades 给针击算敌人的受伤系数，
@@ -67,7 +67,7 @@ internal static class Bindings
 
     internal static bool Has(Binding b) => (Active & b) != 0;
 
-    /// <summary>开始连战时（快照拍好以后）套上束缚；血和丝超出新上限的压下来。</summary>
+    /// <summary>开始挑战时（快照拍好以后）套上束缚；血和丝超出新上限的压下来。</summary>
     internal static void Apply(Binding b, PlayerData pd, string why)
     {
         RestoreNeedleLevel();
@@ -82,7 +82,7 @@ internal static class Bindings
         Refresh();
     }
 
-    /// <summary>连战结束、作废、回标题时解开。没套着就什么都不做。</summary>
+    /// <summary>挑战结束、作废、回标题时解开。没套着就什么都不做。</summary>
     internal static void Clear(string why)
     {
         if (Active == Binding.None)

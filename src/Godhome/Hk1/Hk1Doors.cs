@@ -288,6 +288,11 @@ internal static class Hk1Doors
         Hk1Text.Set(ui.titleTextSuper, L.Get("LOOM_NAME"));
         Hk1Text.Set(ui.titleTextMain, p.DisplayName);
         Hk1Text.Set(ui.descriptionText, p.Description);
+        DressBindings(ui);
+    }
+
+    internal static void DressBindings(BossDoorChallengeUI ui)
+    {
         BossDoorChallengeUIBindingButton[] buttons = { ui.boundNailButton, ui.boundHeartButton, ui.boundCharmsButton, ui.boundSoulButton };
         for (int i = 0; i < buttons.Length && i < PantheonMenu.Icons.Length; i++)
         {
@@ -310,10 +315,7 @@ internal static class Hk1Doors
             DefaultSprite(b) = icon;
             b.selectedSprite = icon;
             b.allSelectedSprite = icon;
-            if (!b.Selected)
-            {
-                b.iconImage.sprite = icon;
-            }
+            b.iconImage.sprite = icon;
             FitIcon(b);
         }
         // 前作按钮上的说明文字（AutoLocalizeTextUI 读前作的语言表，丝之歌里没有这些键）：按顺序换成本作束缚的名字。
@@ -330,6 +332,8 @@ internal static class Hk1Doors
         }
         Hk1Text.FixMissing(ui);
     }
+
+    internal static void ForgetIcon(BossDoorChallengeUIBindingButton button) => iconBox.Remove(button.GetInstanceID());
 
     private static readonly AccessTools.FieldRef<BossDoorChallengeUIBindingButton, Sprite> DefaultSprite =
         AccessTools.FieldRefAccess<BossDoorChallengeUIBindingButton, Sprite>("defaultSprite");

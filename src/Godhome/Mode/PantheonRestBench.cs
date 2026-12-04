@@ -12,7 +12,7 @@ namespace Godhome;
 /// - 丝不在到场时回满（到 0.10.7 是到场回满）：带着上一场剩下的丝进来，坐着由风灵谣一格一格回。
 ///   本作长椅自己有 Eva Heal FSM；前作长椅没有，这里照它的节奏补（起效约 1.26 秒，之后每 0.26 秒一格，
 ///   要有 HasBoundCrestUpgrader；光效和音效见 SylphsongEffects；Eva Heal 的导出见 reference/fsm/Peak_07.txt）。
-/// 血和工具在到场时就补（ModeController.OnSceneEntered），不坐也有。
+/// 进入前作温泉时保留连战血量和工具；备用长椅房间仍在到场时补给。
 ///
 /// 前作神居三个房间里的长椅（0.12.2，玩家反馈“只有温泉的椅子会回复灵丝和工具，神居的不会”）：前作的 Bench Control 坐下时
 /// 只在 Rest Burst 里回血（HeroController.MaxHealth），没有本作长椅的回丝（MaxRegenSilk、Eva Heal）和补工具（TryReplenishTools）。
@@ -21,6 +21,9 @@ namespace Godhome;
 /// </summary>
 internal sealed class PantheonRestBench : MonoBehaviour
 {
+    internal const float SylphsongDelay = 1.26f;
+    internal const float SylphsongInterval = 0.26f;
+
     private PlayMakerFSM bench = null!;
 
     /// <summary>前作长椅（温泉、大厅）有：替它放风灵谣的光效、音效，并由这里加丝。本作长椅是 null（它自己的 Eva Heal 管）。</summary>
@@ -44,7 +47,7 @@ internal sealed class PantheonRestBench : MonoBehaviour
             return;
         }
         string room = pm.gameObject.scene.name;
-        if (Hk1Lobby.IsHub(room))
+        if (Hk1Lobby.HasHubBench(room))
         {
             // 大厅的长椅照前作原样坐、存档，不改 FSM，只挂组件（大厅状态下才补，见 Update）。
             if (Hk1Lobby.Active)
@@ -136,13 +139,17 @@ internal sealed class PantheonRestBench : MonoBehaviour
                 return;
             }
             seated = true;
-            RunToolSupply.RefillAtRest(pd);
             var hero = HeroController.SilentInstance;
+            if (!hub && bench.gameObject.scene.name == Hk1Lobby.Spa && hero != null && pd.health < pd.CurrentMaxHealth)
+            {
+                hero.MaxHealth();
+            }
+            RunToolSupply.RefillAtRest(pd);
             if (hero != null && hero.cState.isMaggoted)
             {
                 hero.SetIsMaggoted(false);
             }
-            nextSilk = Time.time + 1.26f;
+            nextSilk = Time.time + SylphsongDelay;
             if (hub)
             {
                 GodhomePlugin.Log.LogInfo($"[Godhome] 坐上大厅长椅：工具补满，丝由风灵谣回 / sat on the hub bench: tools refilled, silk {pd.silk}/{pd.CurrentSilkMax} comes back by Sylphsong ({bench.gameObject.scene.name}/{bench.name})");
@@ -153,7 +160,7 @@ internal sealed class PantheonRestBench : MonoBehaviour
         HeroController hornet = HeroController.SilentInstance;
         if (effects != null && pd.HasBoundCrestUpgrader && Time.time >= nextSilk && pd.silk < pd.CurrentSilkMax && hornet != null)
         {
-            nextSilk = Time.time + 0.26f;
+            nextSilk = Time.time + SylphsongInterval;
             hornet.AddSilk(1, false);
             effects.Pulse(hornet.transform);
             if (pd.silk >= pd.CurrentSilkMax)

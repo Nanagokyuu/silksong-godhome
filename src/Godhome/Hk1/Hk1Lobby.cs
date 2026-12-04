@@ -13,7 +13,7 @@ namespace Godhome;
 
 /// <summary>
 /// [Godhome] 前作的神居当大厅（分支 hk1-godhome，规则 5、6 已取消）：前厅 GG_Atrium（四扇万神殿的门）、
-/// 前厅屋顶 GG_Atrium_Roof（第五扇门）、手办屋 GG_Workshop（雕像）。三个场景之间走前作自己的门。
+/// 前厅屋顶 GG_Atrium_Roof（第五扇门）、手办屋 GG_Workshop（雕像）和蓝血房 GG_Blue_Room。房间之间走前作自己的门。
 /// Boss 场地不搬，打的都是本作的 Boss（雕像、门接到本作的 Boss 和万神殿上，见 Hk1Hall、Hk1Doors）。
 ///
 /// 存档里的复活点始终是本作的场景（织忆圣所的长椅，见 SaveSanitizePatch），没有前作或插件时读档照样能进；
@@ -24,6 +24,7 @@ internal static class Hk1Lobby
     internal const string Atrium = "GG_Atrium";
     internal const string Roof = "GG_Atrium_Roof";
     internal const string Workshop = "GG_Workshop";
+    internal const string BlueRoom = "GG_Blue_Room";
 
     /// <summary>前作万神殿的休息点（温泉，有长椅）：用前作神居时万神殿的休息点用它。</summary>
     internal const string Spa = "GG_Spa";
@@ -37,23 +38,22 @@ internal static class Hk1Lobby
     /// <summary>前作雕像、门的回程门名的前缀（BossStatue.Awake / BossSequenceDoor.Start 把物体名接在后面）。</summary>
     internal const string ReturnGatePrefix = "door_dreamReturnGG_";
 
-    private static readonly string[] Hub = { Atrium, Roof, Workshop };
-
-    /// <summary>搬过来的所有前作场景（神居三个房间 + 温泉）。</summary>
-    private static readonly string[] All = { Atrium, Roof, Workshop, Spa };
+    private static readonly string[] BenchRooms = { Atrium, Roof, Workshop };
 
     private static bool decided;
 
     /// <summary>这次用不用前作的神居（第一次进神居存档时定下来，回标题重置）。</summary>
     internal static bool Active { get; private set; }
 
-    internal static bool IsHub(string scene) => Array.IndexOf(Hub, scene) >= 0;
+    internal static bool HasHubBench(string? scene) => scene != null && Array.IndexOf(BenchRooms, scene) >= 0;
+
+    internal static bool IsHub(string scene) => HasHubBench(scene) || scene == BlueRoom;
 
     /// <summary>大厅三个房间里那张存档椅的物体名（前厅叫 RestBench，手办屋、屋顶叫 RestBench (1)；读前作场景文件核对过）。</summary>
     internal static string BenchMarker(string scene) => scene == Atrium ? "RestBench" : "RestBench (1)";
 
-    /// <summary>是不是搬过来的前作场景（神居三个房间或温泉）。存档里不能写这些场景名（SaveSanitizePatch）。</summary>
-    internal static bool IsHk1Scene(string? scene) => scene != null && Array.IndexOf(All, scene) >= 0;
+    /// <summary>是不是搬过来的前作场景（神居大厅各房间或温泉）。存档里不能写这些场景名（SaveSanitizePatch）。</summary>
+    internal static bool IsHk1Scene(string? scene) => scene != null && (IsHub(scene) || scene == Spa);
 
     /// <summary>当前场景是前作神居里的一个房间（而且这次在用）。</summary>
     internal static bool InHub
@@ -91,7 +91,7 @@ internal static class Hk1Lobby
         {
             return false;
         }
-        foreach (string s in Hub)
+        foreach (string s in BenchRooms)
         {
             if (Hk1Assets.Locate(s) == null)
             {
@@ -261,7 +261,7 @@ internal static class Hk1Lobby
 
     /// <summary>
     /// 前作神居里的门（TransitionPoint）转场时不带场景的位置（前作的场景不在丝之歌的资源里），
-    /// 去前作的三个房间时补上重新打包好的位置，不然丝之歌找不到场景。
+    /// 去前作神居房间时补上重新打包好的位置，不然丝之歌找不到场景。
     /// </summary>
     internal static void FillLocation(GameManager.SceneLoadInfo info)
     {
@@ -285,6 +285,10 @@ internal static class Hk1Lobby
             return;
         }
         GameObject[] roots = scene.GetRootGameObjects();
+        if (scene.name is Atrium or Roof)
+        {
+            Hk1HotSpring.Prepare(roots);
+        }
         (int triggers, int debug, int fsms) = Sanitize(roots);
         GameManager gm = GameManager.UnsafeInstance;
         ModeController? mode = ModeController.Instance;
@@ -427,7 +431,7 @@ internal static class Hk1Lobby
     ///   所以前作的门全都显示“交谈”（用户实机看到；反编译 InteractableBase.UpgradeOldSerializedFields 核实）。
     /// - 入场、回程门（door_dream…，雕像、万神殿门、温泉入口前都有一个）：照前作不能交互（SetIsInactive，只管交互，当入口照常用）。
     ///   不关的话雕像前、门前多一个“交谈”，按上会从回程门“进门”，没有目标场景，被改道送回前厅。
-    /// - 去没搬过来的房间的门（屋顶的风暴之地、前厅的蓝色房间）：丝之歌查不到目标就把人送回这扇门，等于原地重进一次房间，也关掉（Codex 审查）。
+    /// - 去没搬过来的房间的门（屋顶的风暴之地）：丝之歌查不到目标就把人送回这扇门，也关掉。
     /// - 剩下的真门（前厅去手办屋的 Door_Workshop）：照前作是“进入”。
     /// - 层：前作前厅去屋顶的 top1、top2 在第 10 层（前作的 TRANSITION_GATES），丝之歌没有这一层，主角（第 9 层）和它不碰，
     ///   跳进去收不到触发、不切场景（玩家报“五门那里好像是上去了但没有切场景”；0.10.6 巡视：碰不碰 False、出口收到的调用 0）。
@@ -496,6 +500,10 @@ internal static class Hk1Lobby
     /// <summary>到了前作神居的一个房间（大黄蜂已经放进来）。</summary>
     internal static void OnArrive(string scene)
     {
+        if (scene is Atrium or BlueRoom)
+        {
+            PantheonLifeblood.RefreshHub(SceneManager.GetSceneByName(scene));
+        }
         GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居：到了 {scene}（到现在醒来时改过的 FSM / fsms fixed on awake so far: {awakeFixed}，按模板重建的 / template inits {Hk1TemplatePromptPatch.calls}，提示 / prompt prefab {(PromptPrefab() != null ? "ok" : "-")}）");
         if (GodhomeConfig.DebugMode.Value)
         {
@@ -613,6 +621,13 @@ internal static class Hk1Lobby
                 else if (a is ShowPromptMarker spm && (spm.prefab?.Value == null || NeedsOurPrompt(spm.prefab.Value)))
                 {
                     acts[i] = new Hk1ShowPrompt { Label = spm.labelName, SpawnPoint = spm.spawnPoint, Store = spm.storeObject };
+                    changed = true;
+                }
+                else if (pm.FsmName == "Spa Region" && pm.name == "Spa Region" && a is CallMethodProper spring && spring.Enabled
+                    && spring.methodName?.Value is "AddHealth" or "AddMPCharge" or "TryAddMPChargeSpa")
+                {
+                    // 水花和进出水事件仍由前作控制，回复由 Hk1HotSpring 计时。
+                    spring.Enabled = false;
                     changed = true;
                 }
                 else if (a != null && a.GetType().Name == "CallMethodProper" && MethodNameOf(a) == "CanTalk")
