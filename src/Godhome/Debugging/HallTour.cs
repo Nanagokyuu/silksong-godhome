@@ -510,6 +510,12 @@ internal static class HallTour
                 int after = pd.health + pd.healthBlue;
                 UnityEngine.Object.Destroy(dummy);
                 Check(before - after == 2, $"重织伤害翻倍 / double damage: 打 1 点 / hit for 1 → 血 / health {before} → {after}（少了 / lost {before - after}，预期 / expected 2）canTakeDamage={can} {mods}");
+                // 特殊伤害（FSM 直接调 TakeQuickDamage，失落的蕾丝、魅影等的招）也要翻倍（TierSpecialDamagePatch）。不看无敌帧，先回满血再打。
+                hero.MaxHealth();
+                before = pd.health + pd.healthBlue;
+                hero.TakeQuickDamage(1, true);
+                after = pd.health + pd.healthBlue;
+                Check(before - after == 2, $"重织特殊伤害翻倍 / double special damage: TakeQuickDamage(1) → 血 / health {before} → {after}（少了 / lost {before - after}，预期 / expected 2）{mods}");
             }
             yield return new WaitForSecondsRealtime(1f);
             yield return Shot("arena-after-hit");

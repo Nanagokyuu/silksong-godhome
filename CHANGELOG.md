@@ -2,6 +2,18 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.5 (2026-12-05)
+
+A fix for statue difficulty tiers. Saves need no changes; pantheon records carry over.
+
+- **Double Weave and Severed Thread now apply to every hit.** Some boss attacks deal damage straight from the boss's script instead of through a normal hit. Examples are Lost Lace's grab-and-slash and cross slash, and Phantom's thrust when the parry misses; frost, bites and damage over time work the same way. These used to ignore the tier and always deal their base damage. They now follow the same rule as other hits: Double Weave doubles them and Severed Thread kills in one hit. This applies to statue fights in both the Hall of Gods and the Loom sanctum.
+- If every hit still takes only one mask on Double Weave or Severed Thread, check for another mod that caps damage. One example is NoMore2Damage ("Invulnerable Clamp"), which turns every hit into 1 damage and overrides the tiers.
+
+雕像难度档的修复。存档不用动，万神殿纪录照常保留。
+
+- **重织、断丝对所有伤害都生效。** 有些 Boss 招式不走普通的受伤流程，而是由 Boss 的脚本直接扣血，例如失落的蕾丝抓住你连砍、十字斩，魅影没格挡住的刺穿；冰冻、啃咬和持续伤害也一样。这些伤害以前不看难度档，总是扣原来的量。现在和其他伤害同一个规则：重织翻倍，断丝挨一下就死。手办屋和织忆圣所的雕像挑战都一样。
+- 如果选了重织、断丝，每下仍然只扣一格血，请检查有没有装压低伤害的模组。比如 NoMore2Damage（“Invulnerable Clamp”）会把每次伤害都改成 1，难度档就被它盖掉了。
+
 ## 0.12.4 (2026-12-04)
 
 Bindings for the Hall of Gods, hot springs and lifeblood, and tougher bosses, contributed by TwilightLZH (PR #4). Saves need no changes; pantheon records carry over.

@@ -8,6 +8,7 @@ using BepInEx;
 using GlobalEnums;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -22,7 +23,7 @@ namespace Godhome;
 ///    等前作的开门动画放完进第一场，放弃回来，核对从这扇门的回程门进来；
 /// 4. 走前作的门去手办屋，核对雕像都换成了本作的石像，沿着两层截图；
 /// 5. 敲一次拉杆（多版本的雕像），核对换了版本；
-/// 6. 在一尊雕像前打开前作的挑战面板截图，选重织开战，秒杀，回来核对站在这尊雕像前；
+/// 6. 在一尊雕像前打开前作的挑战面板截图，按面板上的重织按钮开战，核对难度档、普通和特殊伤害都翻倍，秒杀，回来核对站在这尊雕像前；
 /// 7. 走回前厅，再走去屋顶看第五扇门。
 /// 结果写进日志和 BepInEx\Godhome\hk1tour-*.md，截图在 shots\hk1-*。
 /// </summary>
@@ -631,11 +632,27 @@ internal static class Hk1Tour
                             string statueName = target.Name;
                             float statueX = target.Statue.transform.position.x;
                             BossChallengeUI load = ui;
-                            Try("选重织 / LoadBoss(1)", () => load.LoadBoss(1, true));
+                            MenuSelectable? t2 = load.tier2Button?.button;
+                            Check(t2 != null && t2.interactable, $"重织按钮能按 / tier 2 button usable: {(t2 != null ? t2.name : "-")} interactable={t2 != null && t2.interactable}");
+                            // 照玩家的按法按面板上的重织按钮（选中、按确认），不直接调 LoadBoss：
+                            // EventSystem 把 Submit 发给按钮上所有的处理器（本作 MenuButton，前作按钮上的 EventTrigger → LoadBoss(1)）。
+                            Try("按重织按钮 / submit the tier 2 button", () =>
+                            {
+                                EventSystem es = EventSystem.current;
+                                es.SetSelectedGameObject(t2!.gameObject);
+                                ExecuteEvents.Execute(t2.gameObject, new BaseEventData(es), ExecuteEvents.submitHandler);
+                            });
                             yield return Until(() => mc.State is LoomState.ToFight or LoomState.Fight, 10f);
                             mc.MarkAssisted("hk1 tour / 前作巡视");
                             yield return Until(() => mc.State == LoomState.Fight, 60f);
                             Check(mc.State == LoomState.Fight && mc.CurrentBoss == boss && mc.CurrentTier == 1, $"开战 / fight: {mc.CurrentBoss?.Id} 难度 / tier {mc.CurrentTier}（{Scene()}）");
+                            bool bossScene = BossSceneController.IsBossScene;
+                            Check(bossScene && BossSceneController.Instance == Arena.Controller && BossSceneController.Instance.BossLevel == 1,
+                                $"场地控制器的难度档 / arena BossLevel: IsBossScene={bossScene} 是我们的 / ours={bossScene && BossSceneController.Instance == Arena.Controller} BossLevel={(bossScene ? BossSceneController.Instance.BossLevel : -1)}");
+                            if (mc.State == LoomState.Fight)
+                            {
+                                yield return TierDamage("重织 / tier 2");
+                            }
                             yield return new WaitForSecondsRealtime(3f);
                             LogView("statue-fight");
                             yield return Shot("statue-fight");
@@ -929,6 +946,37 @@ internal static class Hk1Tour
                 if (!went)
                 {
                     yield return Shot("roof-exit-stuck");
+                }
+            }
+
+            // 重织下挨打翻倍（前作 HeroController.TakeDamage，特殊伤害靠 TierSpecialDamagePatch）：关掉自检的调试无敌、回满血，
+            // 打一下 1 点普通伤害、一下 1 点特殊伤害（TakeQuickDamage，失落的蕾丝、魅影等的招走这条），各应少 2 血。
+            IEnumerator TierDamage(string label)
+            {
+                HeroController h = Hero();
+                PlayerData pd = PlayerData.instance;
+                DebugTools.AllowHeroDamage = true;
+                try
+                {
+                    yield return Until(() => CheatManager.Invincibility == CheatManager.InvincibilityStates.Off && h.CanTakeDamage(), 8f);
+                    h.MaxHealth();
+                    int before = pd.health + pd.healthBlue;
+                    var dummy = new GameObject("Godhome Tour Hit");
+                    dummy.transform.position = h.transform.position + Vector3.right;
+                    Try($"{label}：打 1 点 / hit for 1", () => h.TakeDamage(dummy, CollisionSide.other, 1, HazardType.ENEMY));
+                    Object.Destroy(dummy);
+                    int after = pd.health + pd.healthBlue;
+                    Check(before - after == 2, $"{label} 伤害翻倍 / double damage: 血 / health {before} → {after}（预期少 2 / expected to lose 2）invincibility={CheatManager.Invincibility}");
+                    h.MaxHealth();
+                    before = pd.health + pd.healthBlue;
+                    Try($"{label}：特殊伤害 1 点 / TakeQuickDamage(1)", () => h.TakeQuickDamage(1, true));
+                    after = pd.health + pd.healthBlue;
+                    Check(before - after == 2, $"{label} 特殊伤害翻倍 / double special damage: 血 / health {before} → {after}（预期少 2 / expected to lose 2）");
+                    h.MaxHealth();
+                }
+                finally
+                {
+                    DebugTools.AllowHeroDamage = false;
                 }
             }
 

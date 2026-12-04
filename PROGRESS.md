@@ -1879,7 +1879,7 @@ DataManager 1.2.2 的包根目录放 dll，另有 `plugins/languages/`；Install
   - Release v0.12.3 是 Latest，tag 在 d921084f；附件下载回来 SHA 一致，中英说明正常。说明见 `<工作目录>\tmp\notes-0.12.3.md`。
   - Thunderstore 没碰，私有仓库没有推送。
 
-### 第二十一轮：审查公开仓库 PR #4（TwilightLZH），核对 Gemini 的审查，带修复合并（2026-12-04，Claude）
+### 第二十一轮：审查公开仓库 PR #4（TwilightLZH），核对 Gemini 的审查，带修复合并，0.12.4（2026-12-04，Claude）
 
 你的话：“审查新的pr”“这是gemini审查的问题你看看都有没有修复一下”。
 
@@ -1930,8 +1930,104 @@ DataManager 1.2.2 的包根目录放 dll，另有 `plugins/languages/`；Install
     - 165 个共有文件只有 PROGRESS.md 不同（这一轮的记录，下次导出时带上）；
     - thunderstore.yml 照旧不放。
   - 快进推送 `d921084..c4693e1`。GitHub 上 PR #4 显示 merged，合并提交是 6034cbe，是推送合入的，没用网页上的合并按钮。
-- 合入时没有发版，最新 Release 还是 v0.12.3。CHANGELOG 没动，等发版时再写。
+- 合入时没有发版，当时最新 Release 还是 v0.12.3，CHANGELOG 没动。随后发了 0.12.4（见下）。
 - 测试游戏是 0.12.3 正式包；审查工作树 `<工作目录>\tmp\pr4-wt` 已经删掉。私有仓库没有推送，Thunderstore 没碰。
+
+#### 0.12.4 发布（12-04 22:59）
+
+你的话：“发 0.12.4”。
+
+- cd40d033：版本号 0.12.4，CHANGELOG（中英，写明由 TwilightLZH 贡献，PR #4）。
+- 发布包从干净的 cd40d033 打：449389 字节，SHA-256 `9A23DD438EEB8518DF150964A8181E65048C4789AF57FB1146636CFC1B1A2744`，
+  留底 `builds\release-v0.12.4\`，软依赖检查通过。
+  - 包里的 `install.sh` 把 `{VERSION}` 换成 0.12.4 后和仓库逐字节一致。
+- 用它复测有前作的 p1：12/12 场、63/63 项（`<工作目录>\tmp\r20\chain-124rel-hk1`），和审查时一样。
+  - 温泉长椅蓝血 2→0；大厅长椅 5.7 秒回满丝和工具。
+  - 进场警告 2 场，都在恢复操作之后。
+  - 启动前单独查了会话：<桌面账户> 在控制台上，空闲 1 小时 39 分。
+- 没有前作的 p1 这次没跑成：
+  - ssh 断线后，第一条命令在远端其实没停。有前作那轮跑完以后，它和我补发的命令同时开始跑没有前作的那轮。
+    两次启动挤在一起，游戏没起来：一条记了 ABORT，另一条写启动记录时撞了文件。
+  - 之后用 t_final 收尾：槽 3 还原 0 不一致，槽 1/2/4 没变，配置是原来的，锁已放开，Repacker 已放回。
+  - 这时 <桌面账户> 会话里开着一个 Left 4 Dead 2（22:48 从 `T:\build\runtime` 启动，不是我开的），所以没有再启动游戏。
+  - 没有前作这条路审查时用同样的代码测过（`chain-pr4fix-nohk1`：12/12、51/51），发布包只多了版本号。
+  - 教训：ssh 断了不等于远端命令停了，补发前先查远端还有没有上一条命令的进程。
+- 发布：
+  - 公开仓库导出 `<工作目录>\tmp\export-0.12.4`（来自 cd40d033，167 个文件，扫描干净），改了 3 个文件
+    （CHANGELOG、PROGRESS、版本号；没放 thunderstore.yml）。
+  - 提交 3857374（passionsugar 的 noreply，没有 Co-Authored-By），快进推送 `c4693e1..3857374`。
+  - Release v0.12.4 是 Latest，tag 在 38573742；附件下载回来 SHA 一致，中英说明正常。说明见 `<工作目录>\tmp\notes-0.12.4.md`。
+  - Thunderstore 没碰，私有仓库没有推送。测试游戏装的是 0.12.4 正式包。
+
+### 第二十二轮：手办屋选重织、断丝都只扣一格血（2026-12-05，Claude）
+
+你的话：“我打苍白圣母的时候为什么选上面难度都是一伤？最基础的伤害翻倍和即死呢……使用前作的代码来实施等级”；后来补了“不只是灵丝”“游戏本身的两伤都变成1了”。
+
+结论：不是 Godhome 的问题，没有哪个版本改错，代码没改。是你自己那份游戏里另一个插件把每一下伤害压成了 1。
+
+- 证据一：你那份游戏（`<Steam 库>\...\Hollow Knight Silksong`，0.12.4）的 `BepInEx\LogOutput.log`。
+  - 面板传来的档位是对的：`hk1 statue: fight last_judge（重织…）`、`fight grand_mother_silk（重织…）`、`fight lace_2（素织…）`。
+  - 末代裁决者那场记的胜利是 `last_judge tier 1`。
+- 证据二：同一个 plugins 目录里有 `NoMore2DamageV1.1.dll`。
+  - 日志里叫 “Invulnerable Clamp (no HookGen) 1.0.0”；内部名 SilksongEasyMode，GUID `com.yourname.hk.damageclamp`；文件日期 2025-09-08；SHA-256 `A3308D00…15061860`。
+  - 用仓库里的 ilspycmd 9.1 只读反编译过（拷到 `<工作目录>\tmp\r21\nomore2` 再反编译，看完删了拷贝）。
+  - 它用 MonoMod 钩了 `PlayerData.TakeHealth`，也就是最后真正扣血的那一步：
+    - `if (amount > 1) amount = 1;`；
+    - 离上一次扣血不到 1 秒（`Time.time`）的伤害整个丢掉。
+  - 另外还钩了 `HeroController.StartInvulnerable`：受伤后的无敌时间 ×1.5。
+- 难度的做法本来就是前作的：`BossChallengeUI.LoadBoss(level)` → `BossSceneController.BossLevel` → `HeroController.TakeDamage`。
+  - 重织 ×2，断丝 9999。之后才调 `PlayerData.TakeHealth`，所以那个插件会把翻倍、即死和游戏本来的 2 伤一起压回 1。
+  - 所有 Boss、织忆圣所和前作手办屋都一样。
+- 代码路径核对过：
+  - Arena 用 SetupEvent 给场地控制器设 BossLevel，从 0.9.0 起没动过，PR #4 也没碰。
+  - HallTour 以前在织忆圣所实测过 BossLevel 1、挨 1 点掉 2。
+- 原来怀疑是前作按钮重新打包后丢了档位参数，做了按钮重接和受伤记录。你的日志证明按钮没问题，这些都没提交。
+  - 补丁留在 `<工作目录>\tmp\r21\tier-probe.patch`（巡视按真按钮、核对 BossLevel 和 Boss 真打的伤害，调试用受伤记录 HitLog）。
+- 游戏自己的小缺口（和这次无关）：FSM 直接扣血的特殊伤害（`DoSpecialDamage`：TakeQuickDamage、冰冻、Chomp、Tag 伤害）在本作原代码里就不按 BossLevel 翻倍。
+- 查原因时没有启动游戏：你正在 <桌面账户> 会话里玩 G: 那份游戏（01:12 启动）。只读了日志和插件列表，没动你的文件。
+
+#### 后续：清掉 G: 上别的 mod，特殊伤害也按难度算（12-05 01:37–01:54）
+
+你的话：“你把所有mod都删了吧 只保留和神居相关的 不过还真发现了bug”（附了 ChatGPT 指出 DoSpecialDamage 不看 BossLevel 的截图）。
+
+- 清 mod（你退出游戏以后）：
+  - 先把整个存档目录备份到 `backups\2026-12-05_013712`（72 个文件，逐个比对一致）。
+  - `G:\...\BepInEx\plugins` 只留 Godhome、jakobhellermann-UnitySceneRepacker、silksong_modding-DataManager、silksong_modding-I18N。
+  - 另外 7 个没删，移到 `backups\2026-12-05_013712_g-plugins-removed\`，要用时拖回 plugins 就行：
+    ConfigurationManager、XiaohaiMod-ShowDamage_HealthBar-1.0.2、AlwaysCompass.dll、AlwaysMagnet.dll、
+    com.blueraja.double_rosaries.dll、ExtraGeo_Bep.dll、NoMore2DamageV1.1.dll。
+  - 它们的 config 文件还在 `BepInEx\config`，没有插件读，不影响。
+- 特殊伤害的缺口（确实存在，所有发布版都有）：
+  - 本作有些 Boss 招式由 FSM 直接调 `HeroController.TakeQuickDamage`，不走 `TakeDamage`。FSM 导出里看到的：
+    - 失落的蕾丝（Abyss_Cocoon）：抓住连砍 `Collide To Multihit`、十字斩（两下 `TakeQuickDamageSimple(1)`）；
+    - 魅影（Organ_01）：没格挡住的刺穿 `Stab Thru`；
+    - Cradle_03 里也有一处，在 beast_slash_sequence（没启用的过场 FSM），不是灵丝的招。
+  - 我们只导出过 37 个场景的 FSM，别的 Boss 可能也有。还有 `TakeChompDamage`、`TakeFrostDamage`、伤害标记 `ApplyTagDamage`（持续伤害）。
+  - 它们都进 `DoSpecialDamage`，直接调 `PlayerData.TakeHealth`，原代码不看 BossLevel，所以重织、断丝对这些招不起作用。
+- 修复：`Patches/TierSpecialDamagePatch.cs`。
+  - `DoSpecialDamage` 的前缀照 `TakeDamage` 的同一条规则改伤害：BossLevel 1 ×2，2 改成 9999。
+  - 位置和 TakeDamage 一样，在荆棘工具加成之前。只在有场地控制器（IsBossScene）时生效。
+  - TakeDamage 不调 DoSpecialDamage，不会翻两次。
+- 巡视（Hk1Tour 第 6 步）改成按面板上的重织按钮开战（EventSystem 发 Submit，不再直接调 LoadBoss），然后核对：
+  - 场地控制器是我们的、BossLevel 1；
+  - 关掉调试无敌、回满血，普通伤害 1 点少 2，`TakeQuickDamage(1)` 少 2。
+- HallTour（织忆圣所）也加了同样的特殊伤害核对；测试脚本没有 HallTour 的模式，这次没跑。
+- 测试会动槽 3：t_final 每次跑完把槽 3 换回 11-25 的测试参考状态。你在 G: 那份游戏里玩的也是槽 3。
+  - 所以这次的测试脚本跑完后，把测试前的槽 3 从 `backups\2026-12-05_013712` 放回去。
+  - 最后整个存档目录（69 个文件）和备份逐个比对，0 处不同。
+- 第一次测试（`chain-tier.ps1`，01:43）没测成：
+  - Steam 的库清单现在把丝之歌（1030300）登记在 `<Steam 库>`，t_launch 的 `steam://rungameid/1030300` 启动的是你那份 G: 游戏。
+  - 我在它启动 30 秒后、还在标题画面时关掉了，收尾照常，槽 3 放回，存档 0 处不同。
+  - 这次启动把 G: 的 `LogOutput.log` 覆盖了。上面引的那几行在覆盖之前已经记下。
+- 第二次（`<工作目录>\tmp\r21\chain-tier2.ps1`）：
+  - 用 t_launch 的副本 `t_launch_direct.ps1` 直接启动 `Z:\...\Hollow Knight Silksong.exe`（测试那份有 steam_appid.txt）；
+  - 启动前先 t_reset3 换成参考状态；起来的游戏不在 R:/Z: 就关掉。
+- 测试结果：巡视 56/56 全部通过（`<工作目录>\tmp\r21\chain-tier2\1-tour\hk1tour-20261205_015029.md`，01:48–01:54）。
+  - 按面板上的重织按钮 → moss_mother_duo 难度 1；场地控制器是我们的，BossLevel 1。
+  - 普通伤害 1 点：血 10 → 8；特殊伤害 `TakeQuickDamage(1)`：血 10 → 8。
+  - 雕像开战、回到雕像前、两处死亡回来都通过。
+  - 万神殿自检 p1 没跑：BossLevel 0 时补丁什么都不做。
+- 以后测试的注意：Steam 登记在 G: 的时候，要用直接启动的脚本，否则会启动你那份游戏。
 
 ## 万神殿（2026-11-23，插件 0.8.0）
 
