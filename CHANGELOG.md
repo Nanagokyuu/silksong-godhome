@@ -2,6 +2,26 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.4 (2026-12-04)
+
+Bindings for the Hall of Gods, hot springs and lifeblood, and tougher bosses, contributed by TwilightLZH (PR #4). Saves need no changes; pantheon records carry over.
+
+- **Bindings in the Hall of Gods** (Hollow Knight Godhome). A binding stand now stands just inside the Hall of Gods, between the record plaque and the first statue. It opens the same four-binding panel as the pantheon doors. The bindings you pick apply to every statue fight during this visit, stay set when you return from a fight, and are cleared when you leave the hall or quit the save. The Loom sanctum (used without Hollow Knight) has no stand.
+- **The hot springs heal** (Hollow Knight Godhome). Soaking in one of the three springs (atrium, roof and the pantheon rest stop) restores a mask every second and silk at the Sylphsong pace. Each dip also refills your red tools, but not liquid ones, so the springs can't be used to stack lifeblood; liquids refill at benches.
+- **The hot-spring rest stop keeps your health.** Arriving there no longer heals you: you keep the health, lifeblood and silk from the last fight, and soak or sit down to recover. Sitting on the bench still heals fully, clears lifeblood, and refills tools and liquids. The bench rest stop (used without Hollow Knight, or when the spring can't load) heals you on arrival as before.
+- **Lifeblood for bindings.** Each binding used on a completed pantheon now counts once per door (20 in all). At 8 or more, pantheon rest stops have a lifeblood cocoon; strike it to release 3 lifeblood bugs (4 at 12 bindings, 5 at 16). With Hollow Knight installed, the lifeblood door in the atrium shows the same count and opens to the Blue Room at 8.
+- **Tougher bosses.** About 20 bosses have more health in Godhome fights.
+- The binding descriptions now say "for this challenge", since bindings also apply to statue fights.
+
+手办屋束缚、温泉和蓝血，Boss 更耐打，由 TwilightLZH 贡献（PR #4）。存档不用动，万神殿纪录照常保留。
+
+- **手办屋可以套束缚**（前作神居）。手办屋进门处、记录牌和第一尊雕像之间多了一个束缚台，打开的是和万神殿门前一样的四锁束缚面板。选好的束缚对这次进屋的所有雕像挑战生效，打完回屋还在，离开手办屋或退出存档时清空。没装前作时用的织忆圣所没有束缚台。
+- **泡温泉回血回丝**（前作神居）。前厅、屋顶和万神殿休息点三处温泉，泡在水里每秒回一格血，灵丝照风灵谣的节奏回。每次下水还补一次红工具，药液类不补（免得在温泉里反复喝、泡、叠蓝血），药液在长椅上补。
+- **温泉休息点保留血量。** 到温泉休息点时不再直接回满：上一战剩下的血、蓝血和丝都带着，泡温泉或坐长椅再回。坐长椅照旧回满血、清蓝血、补工具和药液。备用的长椅休息点（没装前作，或温泉加载不了时用）到场就回满，和以前一样。
+- **束缚换蓝血。** 通关的万神殿里用过的束缚，每扇门每种计一次（共 20）。满 8 个时，万神殿休息点会有一个蓝血茧，打开飞出 3 只蓝虫（12 个 4 只，16 个 5 只）。装了前作时，前厅的蓝血门显示同样的计数，满 8 个打开，通往蓝血房。
+- **Boss 更耐打。** 约 20 个 Boss 在神居里的血量调高。
+- 束缚说明从“这次万神殿连战”改成“这次挑战”，因为手办屋的雕像挑战也能套束缚。
+
 ## 0.12.3 (2026-12-04)
 
 macOS support, contributed by Nanagokyuu (PR #3). Gameplay is unchanged; saves and pantheon records carry over.
