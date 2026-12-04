@@ -38,7 +38,7 @@
     "PAN_BEGIN":  "开始",
     "HALL_BINDINGS":  "束缚",
     "HALL_BINDINGS_UNAVAILABLE":  "暂时无法打开束缚面板，请再试一次",
-    "HALL_BINDINGS_DESC":  "选中的束缚仅作用于本次本屋内的boss挑战",
+    "HALL_BINDINGS_DESC":  "选中的束缚只在这次到访期间的 Boss 挑战中生效",
     "PAN_BINDINGS":  "束缚",
     "HK1_GG_SUMMARY_TITLE":  "忆像长廊",
     "PAN_LOCKED":  "这扇门还被骨笼封着：先完成另外四座万神殿。",
@@ -55,5 +55,5 @@
     "BIND_DESC_NEEDLE":  "挑战期间，织针等级最高为 {0} 级",
     "BIND_DESC_MASK":  "挑战期间，面具最多 {0} 格",
     "BIND_DESC_TOOLS":  "挑战期间，所有工具都失去作用",
-    "BIND_DESC_SILK":  "灵丝轴至多 {0} 格"
+    "BIND_DESC_SILK":  "挑战期间，灵丝轴最多 {0} 格"
 }

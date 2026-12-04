@@ -78,7 +78,7 @@ internal sealed class Hk1HotSpring : MonoBehaviour
             healthRemaining = HealthInterval;
             if (!refilledTools)
             {
-                RunToolSupply.RefillAtRest(pd, redOnly: true);
+                RunToolSupply.RefillAtRest(pd, spring: true);
                 refilledTools = true;
             }
             if (pd.health < pd.CurrentMaxHealth)

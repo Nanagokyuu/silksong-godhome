@@ -51,13 +51,14 @@ internal sealed class RunToolSupply
     /// <summary>
     /// 休息点长椅的补给（备用长椅房间在到场时也补，见 ModeController.OnSceneEntered、PantheonRestBench）：
     /// 会自动补充的工具（ToolItem.IsAutoReplenished）补满到携带上限，药液类工具的补充次数用游戏自己的方法重置。
-    /// 长椅补全部可补充的工具；泡温泉只补红工具。
+    /// 长椅补全部可补充的工具；泡温泉（spring）只补红工具，药液类不补：温泉不清蓝血，药液在温泉里补的话，
+    /// 喝掉、再泡、再喝可以在休息点无限叠蓝血（审查）。药液只在长椅上补，长椅照规矩清蓝血。
     /// </summary>
-    internal static void RefillAtRest(PlayerData pd, bool redOnly = false)
+    internal static void RefillAtRest(PlayerData pd, bool spring = false)
     {
         foreach (ToolItem tool in ToolItemManager.GetAllTools())
         {
-            if (tool == null || !tool.IsUnlocked || (redOnly && tool.Type != ToolItemType.Red))
+            if (tool == null || !tool.IsUnlocked || (spring && (tool.Type != ToolItemType.Red || tool is ToolItemStatesLiquid)))
             {
                 continue;
             }

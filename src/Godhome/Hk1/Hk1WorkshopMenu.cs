@@ -50,6 +50,9 @@ internal sealed class Hk1WorkshopMenu
         this.closed = closed;
     }
 
+    /// <summary>已经在关（取消或 Hide）：这时 Tick 返回 false 是关得太久，不是面板打不开。</summary>
+    internal bool Hiding => hiding;
+
     internal static void BeginLoad()
     {
         if (holder is { } h && h.IsValid())

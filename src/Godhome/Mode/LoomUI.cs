@@ -476,8 +476,16 @@ internal sealed class LoomUI : MonoBehaviour
             {
                 if (!workshopMenu.Tick())
                 {
-                    ShowNotice(L.Get("HALL_BINDINGS_UNAVAILABLE"), 3f, true);
-                    AbortChallenge("workshop binding menu unavailable");
+                    // 正在关（玩家已经取消）时超时只是没等到关完的回调，直接收尾，不报“束缚面板用不了”（审查）。
+                    if (workshopMenu.Hiding)
+                    {
+                        AbortChallenge("workshop binding menu close timed out");
+                    }
+                    else
+                    {
+                        ShowNotice(L.Get("HALL_BINDINGS_UNAVAILABLE"), 3f, true);
+                        AbortChallenge("workshop binding menu unavailable");
+                    }
                 }
                 else if (InputHandler.Instance is { } input && input.inputActions.MenuCancel.WasPressed
                     && UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject == null)

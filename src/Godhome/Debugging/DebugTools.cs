@@ -1031,12 +1031,17 @@ internal sealed partial class DebugTools : MonoBehaviour
         }
 
         // 照玩家按上：FSM 里 ListenForUp 收到上键发的就是 UP PRESSED。
+        int hpBefore = pd.health, blueBefore = pd.healthBlue;
         bench.SendEvent("UP PRESSED");
         yield return WaitFor(() => bench.ActiveStateName == "Resting", 8f);
         yield return Wait(1f);
         Check("坐上长椅 / sat on the bench", bench.ActiveStateName == "Resting" && pd.atBench && !hc.acceptingInput && Mathf.Abs(hc.transform.position.x - bp.x) < 1f,
             $"{bench.ActiveStateName}，atBench {pd.atBench}，能动 / input {hc.acceptingInput}，动画 / clip {anim?.CurrentClip?.name ?? "-"}，人在 / hero at {hc.transform.position}，"
             + $"血 / hp {pd.health}/{pd.CurrentMaxHealth}，Set Respawn {(setRespawn.HasValue ? setRespawn.Value.ToString() : "-")}");
+        // 温泉长椅照规矩回满血、清蓝血：前作 Bench Control 的 Rest Burst 调 HeroController.MaxHealth，坐下前满不满血都一样
+        // （审查担心先泡满再坐能留着蓝血又补满药液）。连战测试在上一场赢了以后给过 2 格蓝血，带到这里。
+        Check("温泉长椅回满血、清蓝血 / spa bench heals to full and clears blue", pd.health == pd.CurrentMaxHealth && pd.healthBlue == 0,
+            $"血 / hp {hpBefore}→{pd.health}/{pd.CurrentMaxHealth}，蓝血 / blue {blueBefore}→{pd.healthBlue}");
         yield return Shots.Capture(shot + "-0-bench-sit.jpg", shots);
 
         // 起身：前作 Resting 里跳、攻击、上、下都发 GET UP。
@@ -2075,7 +2080,8 @@ internal sealed partial class DebugTools : MonoBehaviour
                 }
                 PlayerData rpd = PlayerData.instance;
                 Check("休息点织针等级 / needle at rest", rpd.nailUpgrades == runNeedle, $"{rpd.nailUpgrades}/{runNeedle}");
-                int expectedHealth = hk1 ? carried : rpd.CurrentMaxHealth;
+                // 前作温泉保留连战血量；温泉用不了、退回备用长椅房间时照样到场回满（审查）。
+                int expectedHealth = GameManager.instance.GetSceneNameString() == Hk1Lobby.Spa ? carried : rpd.CurrentMaxHealth;
                 Check($"休息点 / rest stop before {b.Id}", rpd.health == expectedHealth, $"{GameManager.instance.GetSceneNameString()}，hp {rpd.health}/{rpd.CurrentMaxHealth}，束缚 / bindings {Bindings.Describe(Bindings.Active)}");
                 if (hk1)
                 {
