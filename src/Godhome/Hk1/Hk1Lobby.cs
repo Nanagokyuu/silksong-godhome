@@ -650,6 +650,56 @@ internal static class Hk1Lobby
         return changed;
     }
 
+    /// <summary>
+    /// 手办屋照模板雕像复制出来的展位（Hk1Hall.ArrangeRow）：复制品的 FSM 在 Instantiate 里当场醒来，那时它还在当前场景
+    /// （从雕像的战斗回来时是 Boss 的场景），OnFsmAwake 认不出是前作场景，ShowPromptMarker、CanTalk 都没换；
+    /// 模板 FSM 的提示名（Prompt Name）也没补回（Hk1TemplatePromptPatch 同样看场景）。走近时出前作的提示框，
+    /// 丝之歌的 PromptMarker 缺 NestedFadeGroup，显示、收起都空引用：只剩一个空框，离开也不消失（0.12.5 排查第 3 项）。
+    /// 挪进手办屋以后再改一次：提示名照模板雕像上同一位置、同名的 FSM，再跑 FixFsm（改过的不会再改，可以重复跑）。
+    /// 还没醒的（关着的子物体上）醒来时已经在手办屋里，由 OnFsmAwake 照常改。返回这次改过的 FSM 个数和补回的提示名个数。
+    /// </summary>
+    internal static (int Fsms, int Names) FixClone(GameObject clone, GameObject template)
+    {
+        int fsms = 0, names = 0;
+        PlayMakerFSM[] twins = template.GetComponentsInChildren<PlayMakerFSM>(true);
+        foreach (PlayMakerFSM pm in clone.GetComponentsInChildren<PlayMakerFSM>(true))
+        {
+            try
+            {
+                string path = PathUnder(pm.transform, clone.transform);
+                PlayMakerFSM? twin = twins.FirstOrDefault(t => t.FsmName == pm.FsmName && PathUnder(t.transform, template.transform) == path);
+                FsmString? want = twin != null ? twin.FsmVariables?.FindFsmString(Hk1TemplatePromptPatch.PromptVar) : null;
+                FsmString? have = pm.FsmVariables?.FindFsmString(Hk1TemplatePromptPatch.PromptVar);
+                if (want != null && have != null && !string.IsNullOrEmpty(want.Value) && have.Value != want.Value)
+                {
+                    have.Value = want.Value;
+                    names++;
+                }
+                if (FixFsm(pm))
+                {
+                    fsms++;
+                }
+            }
+            catch (Exception e)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 复制雕像的 FSM 改动出错 / cloned statue fsm fix failed ({clone.name}/{pm.name}|{pm.FsmName}): {e.Message}");
+            }
+        }
+        return (fsms, names);
+    }
+
+    /// <summary>t 在 root 下面的相对路径（root 自己是空串）。</summary>
+    private static string PathUnder(Transform t, Transform root)
+    {
+        var parts = new List<string>();
+        for (Transform? x = t; x != null && x != root; x = x.parent)
+        {
+            parts.Add(x.name);
+        }
+        parts.Reverse();
+        return string.Join("/", parts);
+    }
+
     private static string? MethodNameOf(FsmStateAction a)
     {
         object? v = AccessTools.Field(a.GetType(), "methodName")?.GetValue(a);
@@ -669,7 +719,7 @@ internal static class Hk1Lobby
     }
 
     /// <summary>前作的提示：没有 PromptMarker，或者 PromptMarker 缺丝之歌要的淡入淡出组。</summary>
-    private static bool NeedsOurPrompt(GameObject prefab)
+    internal static bool NeedsOurPrompt(GameObject prefab)
     {
         PromptMarker pm = prefab.GetComponent<PromptMarker>();
         return pm == null || GroupField(pm) == null;
@@ -786,7 +836,7 @@ internal sealed class Hk1FadeSceneIn : FsmStateAction
     }
 
     /// <summary>
-    /// 整屏还黑着（HUD 上的 Screen Fader 停在 Scene Fade Out）就照丝之歌进场景的做法淡入（GameManager.FadeSceneIn：镜头 + Screen Fader）。
+    /// 整屏还盖着（见 Covered）就照丝之歌进场景的做法淡入（GameManager.FadeSceneIn：镜头 + Screen Fader）。
     /// 已经亮了（游戏自己淡入过、兜底补过）就不再来一次（Codex 审查）。返回这次有没有淡入。
     /// 前作的回程门、温泉的入口门都是“自己淡入”的门（TransitionPoint.customFade），丝之歌进场时不替它们淡入。
     /// </summary>
@@ -797,14 +847,49 @@ internal sealed class Hk1FadeSceneIn : FsmStateAction
         {
             return false;
         }
-        string? fader = gm.screenFader_fsm != null ? gm.screenFader_fsm.ActiveStateName : null;
-        bool dark = fader == "Scene Fade Out";
-        GodhomePlugin.Log.LogInfo($"[Godhome] 前作场景淡入 / hk1 fade-in（{who}，淡入淡出 / fader {fader ?? "-"}{(dark ? "" : "，已经亮了，跳过 / already visible, skipped")}）");
-        if (dark)
+        bool covered = Covered(gm, out string fader);
+        GodhomePlugin.Log.LogInfo($"[Godhome] 前作场景淡入 / hk1 fade-in（{who}，淡入淡出 / fader {fader}{(covered ? "" : "，已经亮了，跳过 / already visible, skipped")}）");
+        Last = (who, fader, covered);
+        if (covered)
         {
             gm.FadeSceneIn();
         }
-        return dark;
+        return covered;
+    }
+
+    /// <summary>最近一次 FadeInIfDark：谁、那时的淡入淡出状态、补没补淡入（前作巡视核对到场那一刻整屏盖没盖着）。</summary>
+    internal static (string Who, string Fader, bool FadedIn)? Last;
+
+    /// <summary>
+    /// HUD 上的 Screen Fader 还盖着整屏：停在 Scene Fade Out（转场的黑幕），或者停在 Custom Fade、目标颜色不透明。
+    /// 后一种是上一个场景的演出用 ScreenFader 动作（ScreenFaderUtils.Fade 发 CUSTOM FADE）把整屏淡白、淡黑，本来要去记忆场景：
+    /// 原初罪者被缚后 First Weaver 的 Control 在 Fade 淡白、Fade To Black 淡黑再去 Memory_First_Sinner，黑寡妇同样（去 Memory_Needolin）。
+    /// 我们把那次转场改道（或者先切走了），万神殿的下一场是普通的门，游戏进场时 FadeSceneIn 照样掀开；
+    /// 回手办屋走的回程门自己淡入，以前只认 Scene Fade Out，白幕一直盖着（0.12.6 玩家反馈“原罪者打回来白屏”）。
+    /// state 是给日志看的（状态名，Custom Fade 带上目标的不透明度）。
+    /// </summary>
+    internal static bool Covered(GameManager gm, out string state)
+    {
+        PlayMakerFSM? fsm = gm.screenFader_fsm;
+        if (fsm == null)
+        {
+            state = "-";
+            return false;
+        }
+        state = fsm.ActiveStateName ?? "-";
+        if (state == "Scene Fade Out")
+        {
+            return true;
+        }
+        if (state != "Custom Fade")
+        {
+            return false;
+        }
+        // 目标颜色（ScreenFaderUtils.Fade 写进 End Colour）；万一没有这个变量就看现在的颜色。
+        FsmColor? end = fsm.FsmVariables.FindFsmColor("End Colour");
+        float alpha = end != null ? end.Value.a : ScreenFaderUtils.GetColour().a;
+        state += $" a={alpha:0.00}";
+        return alpha > 0.01f;
     }
 }
 

@@ -234,6 +234,106 @@ internal static class Hk1Tour
                 Log($"雕像的光柱 / statue beam {tag}/{r.name}: mat {Mat(r)} color {r.color}");
             }
         }
+        // HUD 丝轴上现在画着几块丝（SilkSpool 私有的 silkChunks）。
+        int SpoolChunks()
+        {
+            try
+            {
+                return SilkSpool.Instance != null ? Traverse.Create(SilkSpool.Instance).Field("silkChunks").Property("Count").GetValue<int>() : -1;
+            }
+            catch (Exception)
+            {
+                return -2;
+            }
+        }
+        // 0.12.5 排查第 3 项：照模板复制的 7 个展位（Godhome_ 开头）走近出本作的提示、字和模板那尊一样，走开收起，
+        // 不留前作的提示框（前作的提示物体缺丝之歌要的淡入淡出组，显示、收起都出错，只剩空框）。
+        // cancelOne：第一尊照玩家打开挑战面板再取消，之后走开提示也要收起。
+        IEnumerator ClonePrompts(string label, bool cancelOne)
+        {
+            string ours = Hk1Lobby.PromptPrefab()?.name ?? "-";
+            // 前作的提示物体：缺丝之歌要的淡入淡出组（和 FixFsm 同一个判断）。不能按名字分：两边的预制件都叫 Arrow Prompt New（实测）。
+            string[] Foreign() => Object.FindObjectsByType<PromptMarker>(FindObjectsSortMode.None)
+                .Where(m => m != null && m.gameObject.activeInHierarchy && Hk1Lobby.NeedsOurPrompt(m.gameObject)).Select(m => m.name).ToArray();
+            List<PromptMarker> Shown() => Object.FindObjectsByType<PromptMarker>(FindObjectsSortMode.None).Where(m => m != null && m.isActiveAndEnabled && m.IsVisible).ToList();
+            string Text(PromptMarker m) => m.GetComponentInChildren<TMProOld.TMP_Text>(true)?.text ?? "-";
+            GameObject? OwnerOf(PromptMarker m) => Traverse.Create(m).Field("owner").GetValue<GameObject>();
+            PlayMakerFSM? Npc(Hk1Hall.Slot? s)
+            {
+                Transform? t = s != null && s.Statue != null ? s.Statue.transform.Find("Inspect") : null;
+                return t != null ? t.GetComponents<PlayMakerFSM>().FirstOrDefault(f => f.FsmName == "npc_control") : null;
+            }
+            // 前作的雕像和门在 FSM 里写的都是 Challenge（读前作场景文件核对过），要显示丝之歌 Prompts 表里的“挑战”。
+            // 不取运行中模板那尊的值：模板和复制品一起错了也会对上（Codex 审查）。
+            string want = TeamCherry.Localization.Language.Get("CHALLENGE", "Prompts");
+            List<Hk1Hall.Slot> clones = Hk1Hall.Slots.Where(s => s.Name.Contains("Godhome_"))
+                .OrderBy(s => s.Statue.transform.position.y).ThenBy(s => s.Statue.transform.position.x).ToList();
+            Check(clones.Count == 7, $"复制的展位 / cloned stations（{label}）：{clones.Count}/7，要显示 / want \"{want}\"，本作提示 / our prompt {ours}");
+            bool cancel = cancelOne;
+            foreach (Hk1Hall.Slot s in clones)
+            {
+                if (!Same() || !HubReady())
+                {
+                    Check(false, $"复制展位的提示没查完 / clone prompt check stopped（{label}）：{Where()} state={mc.State}");
+                    yield break;
+                }
+                string tag = s.Name.Replace("GG_Statue_", "");
+                PlayMakerFSM? npc = Npc(s);
+                Vector3 sp = s.Statue.transform.position;
+                yield return Go(sp.x - 1f, sp.y);
+                yield return Until(() => npc != null && npc.ActiveStateName == "In Range", 4f);
+                yield return new WaitForSecondsRealtime(0.8f);
+                // 这尊交互 FSM 里还留着前作的动作（没换成我们的）：要换的 ShowPromptMarker（照 FixFsm 的判断）、调 HeroController.CanTalk 的 CallMethodProper。
+                // 走到跟前、FSM 已经醒了再看（关着的子物体醒来时才改，Codex 审查）。
+                var stale = new List<string>();
+                if (npc != null && npc.Fsm?.States != null)
+                {
+                    foreach (HutongGames.PlayMaker.FsmState st in npc.Fsm.States)
+                    {
+                        if (st.Actions != null && st.Actions.Any(a => (a is global::ShowPromptMarker spm && (spm.prefab?.Value == null || Hk1Lobby.NeedsOurPrompt(spm.prefab.Value)))
+                            || (a != null && a.GetType().Name == "CallMethodProper" && Traverse.Create(a).Field("methodName").GetValue() is HutongGames.PlayMaker.FsmString m && m.Value == "CanTalk")))
+                        {
+                            stale.Add(st.Name);
+                        }
+                    }
+                }
+                List<PromptMarker> near = Shown();
+                string[] foreignNear = Foreign();
+                // 看得见的提示正好一个，是这尊的交互 FSM 放的（Hk1ShowPrompt 里 SetOwner），字是“挑战”。
+                bool mine = near.Count == 1 && npc != null && OwnerOf(near[0]) == npc.gameObject;
+                Check(npc != null && npc.ActiveStateName == "In Range" && stale.Count == 0 && mine && Text(near[0]) == want && foreignNear.Length == 0,
+                    $"走近复制的展位 / near cloned station {tag}（{label}）：显示 / shows \"{string.Join("|", near.Select(Text))}\"，要 / want \"{want}\"，是这尊的 / owned by this station {mine}，"
+                    + $"npc {npc?.ActiveStateName ?? "-"}，前作提示框 / hk1 prompt objects {foreignNear.Length}，没换的动作 / stale actions {(stale.Count == 0 ? "0" : string.Join(",", stale))}");
+                if (cancel && npc != null)
+                {
+                    cancel = false;
+                    yield return PressUp(npc.gameObject, "复制的展位 / cloned station " + tag);
+                    BossChallengeUI? ui = null;
+                    yield return Until(() => (ui = Object.FindObjectsByType<BossChallengeUI>(FindObjectsSortMode.None).FirstOrDefault(u => u.isActiveAndEnabled)) != null, 6f);
+                    Check(ui != null && ui.bossNameText != null && ui.bossNameText.text == s.Shown.DisplayName,
+                        $"复制展位的挑战面板 / cloned station panel {tag}：{(ui != null ? ui.bossNameText?.text ?? "-" : "没打开 / not opened")}，要 / want {s.Shown.DisplayName}");
+                    if (ui != null)
+                    {
+                        yield return new WaitForSecondsRealtime(1.2f);
+                        yield return Shot("clone-panel-" + tag, ui: true);
+                        BossChallengeUI open = ui;
+                        Try("取消挑战面板 / cancel the panel", () => open.Hide());
+                    }
+                    yield return Until(HubReady, 8f);
+                    yield return new WaitForSecondsRealtime(1f);
+                    Log($"取消以后 / after cancelling {tag}：npc {npc.ActiveStateName}，显示 / shows \"{string.Join("|", Shown().Select(Text))}\"，能动 / ready {HubReady()}");
+                }
+                // 走到和左边那尊之间的正中（展位间隔 8.25）。这尊放的提示要收起，也不能有前作的提示框。
+                yield return Go(sp.x - 4.1f, sp.y);
+                yield return new WaitForSecondsRealtime(1.2f);
+                List<PromptMarker> far = Shown();
+                string[] foreignFar = Foreign();
+                bool left = npc != null && far.Any(m => OwnerOf(m) == npc.gameObject);
+                Check(!left && foreignFar.Length == 0,
+                    $"走开以后提示收起 / prompt gone after leaving {tag}（{label}）：这尊的还看得见 / this station's still shown {left}，看得见的 / visible \"{string.Join("|", far.Select(Text))}\"，"
+                    + $"前作提示框 / hk1 prompt objects {foreignFar.Length}，npc {npc?.ActiveStateName ?? "-"}");
+            }
+        }
         // 画面为什么黑：屏幕淡入淡出的颜色、镜头淡入的 FSM、我们的黑幕、大黄蜂显不显示、镜头和人的位置。
         void LogView(string what)
         {
@@ -445,6 +545,7 @@ internal static class Hk1Tour
                 Check(covered.Count == 0, $"展位正前面没有黑色前景挡着 / no black foreground in front of a station: {(covered.Count == 0 ? "0" : string.Join(", ", covered))}");
                 Log("雕像 / statues: " + string.Join("，", all.Select(s => $"{s.Name.Replace("GG_Statue_", "")}={s.Shown.Id}{(s.Def.Variants.Count > 1 ? $"({s.Def.Variants.Count})" : "")}")));
                 yield return Shot("workshop-arrive");
+                yield return ClonePrompts("走进手办屋 / walked in", cancelOne: false);
                 // 0.10.6 实测清单：推杆只切同一个 Boss 的形态，手办屋要再放 7 尊。量两层地面哪里平（每 1 格往下打一条射线），
                 // 列出现有雕像的位置和底座宽，在右边空着的地方截几张图（不改场景）。
                 {
@@ -634,6 +735,8 @@ internal static class Hk1Tour
                             BossChallengeUI load = ui;
                             MenuSelectable? t2 = load.tier2Button?.button;
                             Check(t2 != null && t2.interactable, $"重织按钮能按 / tier 2 button usable: {(t2 != null ? t2.name : "-")} interactable={t2 != null && t2.interactable}");
+                            // 0.12.5 排查第 2 项：这一场带上灵丝束缚（手办屋的束缚台选的，开战时套上），回来要按解开后的上限重画丝轴。
+                            mc.WorkshopBindings = Binding.Silk;
                             // 照玩家的按法按面板上的重织按钮（选中、按确认），不直接调 LoadBoss：
                             // EventSystem 把 Submit 发给按钮上所有的处理器（本作 MenuButton，前作按钮上的 EventTrigger → LoadBoss(1)）。
                             Try("按重织按钮 / submit the tier 2 button", () =>
@@ -652,6 +755,22 @@ internal static class Hk1Tour
                             if (mc.State == LoomState.Fight)
                             {
                                 yield return TierDamage("重织 / tier 2");
+                                // 0.12.5 排查第 1、2 项：战斗里沾上蛆水、用掉丝（只剩 2 格以下，蛆水还会接着吃丝），回到雕像前要没有蛆水、丝轴和丝的数值对得上。
+                                PlayerData pdFight = PlayerData.instance;
+                                Check(Bindings.Has(Binding.Silk) && pdFight.CurrentSilkMax <= PantheonCatalog.Bindings.MaxSilk,
+                                    $"雕像战带着灵丝束缚 / statue fight with the silk binding：Active={Bindings.Describe(Bindings.Active)}，丝上限 / silk max {pdFight.CurrentSilkMax}");
+                                Try("沾上蛆水 / get maggoted", () => Hero().SetIsMaggoted(true));
+                                int spend = Mathf.Max(0, pdFight.silk - 2);
+                                if (spend > 0)
+                                {
+                                    Try("用掉丝 / spend silk", () => Hero().TakeSilk(spend));
+                                }
+                                yield return null;
+                                yield return null;
+                                int fightChunks = SpoolChunks();
+                                Check(Hero().cState.isMaggoted && pdFight.silk <= 2 && fightChunks == pdFight.silk,
+                                    $"战斗里沾上蛆水、丝用掉了、丝轴跟着 / maggoted in the fight, silk spent, spool follows：蛆水 / maggoted {Hero().cState.isMaggoted}，"
+                                    + $"丝 / silk {pdFight.silk}/{pdFight.CurrentSilkMax}，丝轴 / spool chunks {fightChunks}");
                             }
                             yield return new WaitForSecondsRealtime(3f);
                             LogView("statue-fight");
@@ -682,6 +801,23 @@ internal static class Hk1Tour
                             Hk1Hall.Slot? again = Hk1Hall.SlotNamed(statueName);
                             Transform? inspect2 = again != null && again.Statue != null ? again.Statue.transform.Find("Inspect") : null;
                             Check(inspect2 != null && inspect2.gameObject.activeInHierarchy, $"雕像又能交互了 / the statue can be inspected again（{(again != null ? again.Shown.Id : "-")}）");
+                            mc.WorkshopBindings = Binding.None;
+                            PlayerData pdBack = PlayerData.instance;
+                            Check(!Hero().cState.isMaggoted, $"回来没有蛆水 / no maggots after coming back：{Hero().cState.isMaggoted}");
+                            // HUD 收着时丝轴对齐会推迟到它出来：先等 HUD（最多 8 秒），出来以后再等一下让推迟的那次画上。
+                            yield return Until(() => GameCameras.SilentInstance != null && GameCameras.SilentInstance.IsHudVisible, 8f);
+                            bool hud = GameCameras.SilentInstance != null && GameCameras.SilentInstance.IsHudVisible;
+                            Check(hud, $"回来 HUD 出来了 / HUD shown after coming back：{hud}");
+                            yield return new WaitForSecondsRealtime(0.5f);
+                            int chunks = SpoolChunks();
+                            Check(Bindings.Active == Binding.None && chunks == pdBack.silk && pdBack.silk == pdBack.CurrentSilkMax,
+                                $"回来丝轴和丝对得上 / spool matches silk after coming back：丝轴 / chunks {chunks}，丝 / silk {pdBack.silk}/{pdBack.CurrentSilkMax}，束缚 / bindings {Bindings.Describe(Bindings.Active)}");
+                            if (SilkSpool.Instance != null)
+                            {
+                                (float capHave, float capWant) = ModeController.SpoolCap(SilkSpool.Instance, pdBack);
+                                Check(Mathf.Abs(capHave - capWant) < 0.001f, $"回来丝轴长度按解开束缚后的上限 / spool length matches the unbound capacity：右端 / cap x {capHave:0.000}，应为 / want {capWant:0.000}（上限 / max {pdBack.CurrentSilkMaxBasic}）");
+                            }
+                            yield return ClonePrompts("打完雕像回来 / after a statue fight", cancelOne: true);
                         }
                     }
                 }
@@ -978,6 +1114,110 @@ internal static class Hk1Tour
                 {
                     DebugTools.AllowHeroDamage = false;
                 }
+            }
+
+            // 7b. 0.12.6 玩家反馈“原罪者打回来白屏”：原初罪者、黑寡妇倒下以后的演出用 Custom Fade 把整屏盖上（本来接着去记忆场景）。
+            //     雕像开的战回到手办屋，回程门自己淡入，以前只认黑幕（Scene Fade Out），白幕一直盖着（Hk1FadeSceneIn.Covered）。
+            //     打完回到雕像前，看到场那一刻盖没盖着、3 秒后 Screen Fader 掀开了没有、人能不能动。
+            foreach (string coverId in new[] { "first_sinner", "widow" })
+            {
+                BossDef? coverBoss = BossCatalog.Find(coverId);
+                string? coverStatue = coverBoss != null ? Hk1Hall.StatueOf(coverBoss) : null;
+                if (!Same() || !HubReady() || coverBoss == null || coverStatue == null)
+                {
+                    Check(false, $"雕像战（看回来的白幕）开不了 / cannot start the statue fight for the cover check: {coverId} same={Same()} hub={HubReady()} statue={coverStatue ?? "-"}");
+                    continue;
+                }
+                Hk1FadeSceneIn.Last = null;
+                Try($"雕像开战 / StartFight({coverId}, statue)", () => mc.StartFight(coverBoss, 0, coverStatue));
+                mc.MarkAssisted("hk1 tour / 前作巡视");
+                yield return Until(() => mc.State == LoomState.Fight, 60f);
+                Check(mc.State == LoomState.Fight && mc.CurrentBoss == coverBoss, $"雕像开战（看回来的白幕）/ statue fight for the cover check: {mc.CurrentBoss?.Id}（{Scene()}）");
+                if (mc.State != LoomState.Fight)
+                {
+                    continue;
+                }
+                yield return new WaitForSecondsRealtime(2f);
+                float coverUntil = Time.unscaledTime + 40f;
+                while (Time.unscaledTime < coverUntil && mc.State == LoomState.Fight)
+                {
+                    DebugTools.KillBoss(mc, false, out _);
+                    yield return new WaitForSecondsRealtime(1f);
+                }
+                Check(mc.LastResult == FightResult.Won || mc.State == LoomState.Won, $"{coverId} 赢了 / won: state={mc.State} result={mc.LastResult}");
+                if (coverId == "first_sinner")
+                {
+                    // 原初罪者倒下后换成尸体（Corpse First Weaver），尸体的 Death FSM 在 Blow 用 ScreenFader 把整屏淡白，本来接着去记忆场景。
+                    // 这一下落在加载途中（转场的黑幕之后）就是玩家说的白屏；尸体的 FSM 有时在加载完之前又淡回透明，所以时有时无
+                    // （第三次实测追踪到：Corpse First Weaver(Clone)|Death[Blow]，黑幕后 0.66 秒）。
+                    // 为了每次都复现：转场的黑幕开始以后照它的 Blow 淡白一次（同样的白色、0.05 秒），看加载途中白幕真的盖上了。
+                    string arena = Scene();
+                    bool forced = false;
+                    bool sawWhite = false;
+                    bool seenFadeOut = false;
+                    int refades = 0;
+                    float whiteUntil = Time.unscaledTime + 30f;
+                    while (Time.unscaledTime < whiteUntil && Scene() == arena && Same())
+                    {
+                        PlayMakerFSM? sf = GameManager.instance != null ? GameManager.instance.screenFader_fsm : null;
+                        if (mc.State == LoomState.ToLobby && sf != null && sf.ActiveStateName == "Scene Fade Out")
+                        {
+                            seenFadeOut = true;
+                            if (!forced)
+                            {
+                                forced = true;
+                                Log("转场的黑幕开始了，照原初罪者尸体的 Blow 淡白 / transition fade-out started; doing the corpse's Blow white fade");
+                                Try("照原初罪者尸体的 Blow 淡白 / the corpse's white fade", () => ScreenFaderUtils.Fade(new Color(1f, 1f, 1f, 0f), Color.white, 0.05f));
+                            }
+                        }
+                        HutongGames.PlayMaker.FsmColor? endColour = sf != null ? sf.FsmVariables.FindFsmColor("End Colour") : null;
+                        // 前两次实测到场时目标已经是透明（加载完之前有人又淡回去了）：离开战场之前白幕被淡掉就再淡白，
+                        // 照最坏的情况（白幕一直留到加载完）复现，每次都一样。
+                        if (forced && refades < 20 && sf != null && sf.ActiveStateName == "Custom Fade" && endColour != null && endColour.Value.a < 0.99f)
+                        {
+                            if (++refades <= 3)
+                            {
+                                Log($"白幕被淡掉了（目标 / target {endColour.Value}），再淡白 / the white was faded out; fading to white again");
+                            }
+                            Try("再淡白 / white fade again", () => ScreenFaderUtils.Fade(ScreenFaderUtils.GetColour(), Color.white, 0.05f));
+                        }
+                        // 只算转场的黑幕之后来的白幕（先白后黑的话到场停在 Scene Fade Out，以前也会淡入）。
+                        if (seenFadeOut && sf != null && sf.ActiveStateName == "Custom Fade" && endColour != null && endColour.Value.a > 0.99f && endColour.Value.r > 0.9f)
+                        {
+                            sawWhite = true;
+                        }
+                        yield return null;
+                    }
+                    Check(sawWhite, $"转场黑幕之后白幕盖上了 / white fade came after the transition fade-out：照尸体淡白 / forced {forced}，看到黑幕 / saw fade-out {seenFadeOut}，再淡白 / re-faded {refades}");
+                }
+                yield return Until(() => HubReady() && Scene() == Hk1Lobby.Workshop, 90f);
+                string coverGate = Hk1Lobby.ReturnGatePrefix + coverStatue;
+                Check(HubReady() && Scene() == Hk1Lobby.Workshop && Hero().GetEntryGateName() == coverGate,
+                    $"{coverId} 打完回到雕像前 / back at the statue: {Where()} 进门 / entry {Hero().GetEntryGateName()}（预期 / expected {coverGate}）");
+                // 回程门淡入那一刻（Hk1FadeSceneIn.FadeInIfDark）的淡入淡出状态：原初罪者要停在白幕上（复现了玩家的情况）。
+                (string Who, string Fader, bool FadedIn)? gateFade = Hk1FadeSceneIn.Last;
+                string gateFadeText = gateFade is { } gf ? $"{gf.Who}：{gf.Fader}，补了淡入 / faded in {gf.FadedIn}" : "-";
+                if (coverId == "first_sinner")
+                {
+                    Check(gateFade is { } g1 && g1.Who.Contains(coverGate) && g1.Fader.StartsWith("Custom Fade", StringComparison.Ordinal) && g1.Fader.EndsWith("a=1.00", StringComparison.Ordinal),
+                        $"{coverId} 到场那一刻整屏是白幕（复现了玩家的情况）/ screen white when arriving (reproduced)：{gateFadeText}");
+                }
+                else
+                {
+                    Log($"{coverId} 回程门淡入时 / at the return gate fade-in：{gateFadeText}");
+                }
+                // 回程门的淡入、到场的兜底（0.3 秒起）都过了再看。
+                yield return new WaitForSecondsRealtime(3f);
+                GameManager? gmCover = GameManager.instance;
+                string coverFader = "-";
+                bool covered = gmCover != null && Hk1FadeSceneIn.Covered(gmCover, out coverFader);
+                float coverAlpha = -1f;
+                try { coverAlpha = ScreenFaderUtils.GetColour().a; } catch { }
+                Log($"{coverId} 回来的画面 / view back at the statue: {ViewInfo.HudOpaque()}");
+                Check(!covered && coverAlpha >= 0f && coverAlpha < 0.05f && Hero().acceptingInput && !Hero().controlReqlinquished && !PlayerData.instance.disablePause,
+                    $"{coverId} 回来整屏没被盖着、能动 / screen uncovered and hero free after coming back：淡入淡出 / fader {coverFader}，"
+                    + $"Screen Fader 不透明度 / alpha {coverAlpha:0.00}，input={Hero().acceptingInput} relinquished={Hero().controlReqlinquished} disablePause={PlayerData.instance.disablePause}");
+                yield return Shot("cover-back-" + coverId, ui: true);
             }
 
             // 8. 战斗中死亡，照前作：雕像的战斗里死了回到雕像前，万神殿里死了回到门前。

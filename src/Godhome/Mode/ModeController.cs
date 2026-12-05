@@ -489,6 +489,7 @@ internal sealed class ModeController : MonoBehaviour
             return;
         }
         CheckFightHud();
+        CheckSilkHud();
 
         switch (State)
         {
@@ -962,10 +963,13 @@ internal sealed class ModeController : MonoBehaviour
         Arena.Clear();
         SetDeathRespawnToLobby();
         Heal();
+        ClearMaggots("arrived / 到达大厅");
         heroRecovery.ArmLobby(GameManager.instance, fightSerial);
         // 兜底：战斗中放弃、Boss 演出收着 HUD 时被改道回来、判胜后死了，到了大厅 HUD 还收着就叫回来（大厅里没有该藏 HUD 的演出）。
         // 放在回满血之后：RestoreHud 见没血就当人在死，不叫。
         RestoreHud("arrived / 到达大厅");
+        // 丝的数值到这里才定（拷回快照、回满丝）：丝轴跟上（HUD 还在滑入就等它出来）。
+        SyncSilkHud("arrived / 到达大厅");
         // 从雕像开的战：游戏已经按回程门把人放在雕像前了（door_dreamReturn → bossReturnEntryGate），这里只核对。
         if (returnStatue != null)
         {
@@ -1020,6 +1024,7 @@ internal sealed class ModeController : MonoBehaviour
     /// 淡入淡出的 FSM 一直停在 Scene Fade Out）。到场 5 秒后还停在那里，就照游戏自己的做法淡入（GameManager.FadeSceneIn）。
     /// 0.10.8（PR #2）：每次进手办屋也看（以前只在从战斗回来时看）；手办屋里人已经能操作了就不等满 5 秒，0.3 秒后就补淡入
     /// （进手办屋不再有雕石像的黑幕挡着，黑着却能走动更显眼）。只在到的还是这个房间时补。
+    /// 0.12.7：停在 Custom Fade 的白幕、黑幕也补（原初罪者、黑寡妇被缚后的演出留下的，见 Hk1FadeSceneIn.Covered）。
     /// </summary>
     private IEnumerator Hk1FadeGuard(int serial, string room)
     {
@@ -1043,11 +1048,11 @@ internal sealed class ModeController : MonoBehaviour
             elapsed += SteadyDelta;
         }
         GameManager gm = GameManager.instance;
-        PlayMakerFSM? fader = gm != null ? gm.screenFader_fsm : null;
-        if (State == LoomState.Lobby && fightSerial == serial && Hk1Lobby.InHub && fader != null && fader.ActiveStateName == "Scene Fade Out"
-            && !gm!.IsInSceneTransition && gm.GetSceneNameString() == room)
+        // 黑幕（Scene Fade Out），或者上一个场景的演出留下的白幕、黑幕（Custom Fade：原初罪者、黑寡妇被缚以后，见 Hk1FadeSceneIn.Covered）。
+        if (State == LoomState.Lobby && fightSerial == serial && Hk1Lobby.InHub && gm != null && Hk1FadeSceneIn.Covered(gm, out string fader)
+            && !gm.IsInSceneTransition && gm.GetSceneNameString() == room)
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 入场后黑幕仍未退出，补发淡入 / still faded out after entering {room} ({elapsed:0.00}s), fading in.");
+            GodhomePlugin.Log.LogWarning($"[Godhome] 入场后整屏仍被盖着，补发淡入 / screen still covered after entering {room} ({elapsed:0.00}s, fader {fader}), fading in.");
             gm.FadeSceneIn();
         }
     }
@@ -1417,7 +1422,7 @@ internal sealed class ModeController : MonoBehaviour
         // 仍在旧场景、仍是旧场次：下一场 BeginBoss 会换编号并登记新的角色所有权。
         // 不能挪到新场景 FinishedEnteringScene 后，那时新 Boss 的开场可能已经拿走控制。
         heroRecovery.LeaveFight(GameManager.instance, fightSerial, "pantheon next / 万神殿下一场");
-        // 血、丝、蓝血和换场前一样（HUD 显示的就是这些），不用刷新 HUD。
+        // 血、丝、蓝血和换场前一样；丝轴在进下一场（或温泉）后再对一次（0.12.5 排查第 2 项：拷回快照时丝轴可能画过别的值）。
         run.Carry = (pd.health, pd.silk, pd.healthBlue + queuedBlue);
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿下一场 / pantheon next: {run}，带过去 / carried hp {pd.health}、silk {pd.silk}、blue {pd.healthBlue}{(gearChanged ? "、换过的配装 / changed loadout" : "")}{(rest ? "，先去休息点 / resting first" : "")}");
         if (rest)
@@ -1500,6 +1505,94 @@ internal sealed class ModeController : MonoBehaviour
             fightHudHidden = 0f;
             RestoreHud($"开战后一直收着 / hidden for {grace:0.#} s after the fight started（{CurrentBoss?.Id}）");
         }
+    }
+
+    private static readonly HarmonyLib.AccessTools.FieldRef<SilkSpool, Transform> SpoolCapR = HarmonyLib.AccessTools.FieldRefAccess<SilkSpool, Transform>("capR");
+
+    /// <summary>HUD 收着时等它出来再对齐丝轴：(哪一场, 原因)。场次变了就作废（新的一场到时自己会再对）。</summary>
+    private (int Serial, string Why)? pendingSilkHud;
+
+    /// <summary>
+    /// 灵丝的数值定下来以后，让 HUD 的丝轴跟上（0.12.5 排查第 2 项）。丝轴只在游戏自己加丝、扣丝（HeroController.AddSilk / TakeSilk）
+    /// 或重画（SilkSpool.DrawSpool）时按 PlayerData 画；我们直接写 pd.silk（拷回快照、万神殿带过去的丝）时它不知道：
+    /// - 回大厅：解开束缚时重画了一次（那时还是战斗里的丝），之后才拷回快照，回满丝（RefillSilkToMaxSilent）又在本来就满时什么都不做；
+    /// - 万神殿换场：ContinueRun、ReapplyCarry 直接写 pd.silk，值一样时提前返回。
+    /// HeroController.RefreshSilk 只扣掉超出上限的部分，不画 HUD（反编译核实），所以这里调的是丝轴自己的 SilkSpool.RefreshSilk
+    /// （按 pd.silk、silkParts 增减丝块，再放好缚丝刻度）；丝轴的长度和现在的上限对不上（束缚改过上限）就 DrawSpool 重画（它也会刷新丝块）。
+    /// 只画 HUD，不加不减丝、不碰蓝血。HUD 收着（演出、转场）时不画，等它出来、还是这一场时再画，不提前把 HUD 叫出来。
+    /// </summary>
+    private void SyncSilkHud(string why)
+    {
+        // HUD 收着、或者丝轴还没有：记下来，CheckSilkHud 每帧再试（Codex 审查：以前丝轴没就绪时这次对齐就丢了）。
+        if (HudHidden() || !DrawSilkHud(why))
+        {
+            pendingSilkHud = (fightSerial, why);
+            return;
+        }
+        pendingSilkHud = null;
+    }
+
+    /// <summary>每帧：等着的丝轴对齐，HUD 出来了（丝轴也在）就画；场次变了就丢掉（新的一场进场时自己会再对）。</summary>
+    private void CheckSilkHud()
+    {
+        if (pendingSilkHud is not (int serial, string why))
+        {
+            return;
+        }
+        if (serial != fightSerial)
+        {
+            pendingSilkHud = null;
+            return;
+        }
+        if (!HudHidden() && DrawSilkHud(why + "，推迟后 / deferred"))
+        {
+            pendingSilkHud = null;
+        }
+    }
+
+    /// <summary>HUD 收着（滑出去了）。没有 HUD 的滑入滑出 FSM 时当作没收着。</summary>
+    private static bool HudHidden()
+    {
+        GameCameras gc = GameCameras.SilentInstance;
+        return gc != null && gc.hudCanvasSlideOut != null && !gc.IsHudVisible;
+    }
+
+    /// <summary>丝轴右端现在的位置和照现在的上限该在的位置（SilkSpool.DrawSpool 的算法）。没有右端时 Have 是 NaN。</summary>
+    internal static (float Have, float Want) SpoolCap(SilkSpool spool, PlayerData pd)
+    {
+        Transform cap = SpoolCapR(spool);
+        int length = Mathf.Max(pd.CurrentSilkMaxBasic, 9);
+        return (cap != null ? cap.localPosition.x : float.NaN, spool.firstChunk_x + spool.chunkDistance_x * (length - 1) + 0.15f);
+    }
+
+    /// <summary>画一次丝轴。返回 false：丝轴还没有，留着下次再画；出错算画过（记警告，不每帧重试）。</summary>
+    private static bool DrawSilkHud(string why)
+    {
+        PlayerData pd = PlayerData.instance;
+        SilkSpool? spool = SilkSpool.Instance;
+        if (pd == null || spool == null)
+        {
+            return false;
+        }
+        try
+        {
+            (float have, float want) = SpoolCap(spool, pd);
+            bool redraw = !float.IsNaN(have) && Mathf.Abs(have - want) > 0.001f;
+            if (redraw)
+            {
+                spool.DrawSpool();
+            }
+            else
+            {
+                spool.RefreshSilk();
+            }
+            GodhomePlugin.Log.LogInfo($"[Godhome] 丝轴对齐 / silk hud synced（{why}）：丝 / silk {pd.silk}/{pd.CurrentSilkMax}{(redraw ? "，按新上限重画 / redrawn for the new capacity" : "")}");
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 丝轴对齐出错 / silk hud sync failed（{why}）: {e.Message}");
+        }
+        return true;
     }
 
     /// <summary>去休息点（RestStop）。</summary>
@@ -1942,6 +2035,7 @@ internal sealed class ModeController : MonoBehaviour
         bool blueChanged = pd.healthBlue + GameManager.instance.QueuedBlueHealth != wantBlue;
         if (pd.health == wantHp && pd.silk == wantSilk && !blueChanged)
         {
+            // 值一样也不跳过丝轴：调用处接着 SyncSilkHud（0.12.5 排查第 2 项）。
             return;
         }
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿：进场后改回带过来的血和丝 / pantheon: restoring carried hp {pd.health}→{wantHp}, silk {pd.silk}→{wantSilk}, blue {pd.healthBlue}→{wantBlue} after entering");
@@ -1993,6 +2087,22 @@ internal sealed class ModeController : MonoBehaviour
         }
         hero.MaxHealth();
         hero.RefillSilkToMaxSilent();
+    }
+
+    /// <summary>
+    /// 蛆水（HeroController.cState.isMaggoted）不在 PlayerData 里，拷回快照、回满血丝都清不掉，
+    /// 游戏自己只在坐长椅之类的时候清（我们的长椅照样清：PantheonRestBench）。雕像的战斗里沾上，回到手办屋还带着（0.12.5 排查第 1 项）。
+    /// 回到大厅（不是在大厅房间之间走门）时清掉：大厅里没有蛆水，回来就该是干净的。万神殿换场不经过这里，照游戏的规矩带到下一场。
+    /// </summary>
+    private static void ClearMaggots(string why)
+    {
+        HeroController hero = HeroController.SilentInstance;
+        if (hero == null || !hero.cState.isMaggoted)
+        {
+            return;
+        }
+        hero.SetIsMaggoted(false);
+        GodhomePlugin.Log.LogInfo($"[Godhome] 清掉蛆水 / cleared the maggot status（{why}）");
     }
 
     // ───────────────────────────── 场景切换 ─────────────────────────────
@@ -2317,6 +2427,9 @@ internal sealed class ModeController : MonoBehaviour
                         HookDamage();
                         ReapplyCarry();
                     }
+                    // 丝到这里定了（单场：开战前回满、套束缚；万神殿：上面改回带过来的，值一样时 ContinueRun 直接写的 pd.silk 丝轴也不一定画过）。
+                    // 每一场进场都对一次丝轴；大厅里推迟的那次对齐换场次时作废，也由这里补上（0.12.5 排查第 2 项、Codex 审查）。
+                    SyncSilkHud("arena entered / 进入战场");
                     // 大厅场景卸载时（OnUnitySceneUnloaded）已经放过；万一没收到卸载回调，这里兜底（大厅确实不在了才放）。
                     if (LobbyGone && (SanctumArt.Holding || Tk2dArt.Holding || SanctumAudio.Holding || Sanctum.Prepared))
                     {
@@ -2372,6 +2485,7 @@ internal sealed class ModeController : MonoBehaviour
                 if (scene == Hk1Lobby.Spa)
                 {
                     ReapplyCarry();
+                    SyncSilkHud("rest stop / 休息点");
                 }
                 else
                 {
@@ -2381,6 +2495,7 @@ internal sealed class ModeController : MonoBehaviour
                         gm.playerData.silk = Mathf.Clamp(carry.Silk, 0, gm.playerData.CurrentSilkMax);
                         HeroController.SilentInstance?.RefreshSilk();
                         Run.Carry = null;
+                        SyncSilkHud("rest stop / 休息点");
                     }
                     Run.CarrySupply = null;
                     HeroController.SilentInstance?.MaxHealth();

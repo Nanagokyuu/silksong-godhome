@@ -2,6 +2,22 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.7 (2026-12-05)
+
+Fixes for statue fights and the Hall of Gods. Saves need no changes; pantheon records carry over.
+
+- **No white screen after First Sinner.** When First Sinner falls, her body flashes the screen white and fades it back a moment later. If the trip back to the Hall of Gods (Hollow Knight Godhome) finished loading during that moment, the white stayed and covered the whole screen. Arriving in the hall now clears it. The white-then-black fade after the Widow is handled the same way.
+- **Maggots no longer follow you back.** Returning to the lobby after a fight now clears maggots picked up in the fight. Walking between lobby rooms doesn't clear them, and within a pantheon they still carry over to the next fight, as in the game.
+- **The silk spool matches your silk.** After returning from a fight, the spool could keep showing the silk from the fight even though your silk was full again, or keep the length from a Silk binding. The spool is now redrawn from your actual silk and capacity when you arrive in the lobby, when each fight starts (single fights and pantheons), and at the rest stops.
+- **The 7 copied statues in the Hall of Gods show their prompt.** Walking up to them showed an empty frame instead of "Challenge". They now show the same prompt as the other statues and open the challenge panel.
+
+雕像战和手办屋的修复。存档不用动，万神殿纪录照常保留。
+
+- **原初罪者打完不再白屏。** 原初罪者倒下时尸体会把整屏闪白，一下子再淡回去。回手办屋（前作神居）的加载正好在这一下里完成时，白幕就留下来盖住整屏。现在到了手办屋会把它掀开。黑寡妇倒下后的淡白再淡黑也一样处理。
+- **蛆水不再带回来。** 打完回到大厅，战斗里沾上的蛆水会清掉。在大厅房间之间走门不清；万神殿里照游戏的规矩带到下一场。
+- **丝轴和丝对得上了。** 打完回来，丝已经回满，丝轴却可能还停在战斗里的值，或者还是灵丝束缚压过的长度。现在到达大厅、每一场开打（单场和万神殿）、休息点，都按实际的丝和上限重画丝轴。
+- **手办屋复制的 7 尊雕像有提示了。** 以前走近只出一个空的提示框，没有“挑战”。现在和其他雕像一样出提示，能打开挑战面板。
+
 ## 0.12.6 (2026-12-05)
 
 Godhome battle music, and a fix for Lace's missing music. Saves need no changes; pantheon records carry over.

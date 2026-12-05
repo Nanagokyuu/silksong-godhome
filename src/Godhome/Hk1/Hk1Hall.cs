@@ -247,8 +247,11 @@ internal static class Hk1Hall
             Hk1BindingStand.Prepare(entrance, plinth);
         }
         Vector3 origin = template.transform.position;
+        cloneFix = default;
         ArrangeRow(Lower, origin, template, stations);
         ArrangeRow(Upper, origin + Vector3.up * FloorSeparation, template, stations);
+        GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋：复制展位 / hk1 hall: cloned stations {cloneFix.Clones}，补改的 FSM / fsms fixed after cloning {cloneFix.Fsms}，"
+            + $"补回的提示名 / prompt names restored {cloneFix.Names}（复制时的当前场景 / active scene while cloning {SceneManager.GetActiveScene().name}）");
         ClearForeground(roots, stations.Values);
         GodhomeSaveData rec = GodhomePlugin.Instance.Records;
         int n = 0, levers = 0, art = 0;
@@ -322,6 +325,9 @@ internal static class Hk1Hall
     /// （回程、死后复活点都按这个名字找）。前作原有的雕像缺了只记警告，那个展位空着。
     /// 每尊都从原来的父物体里拿出来、缩放改回 1、打开；镜头锁的高度前作在 Awake 里按当时的位置算，这里按新位置重算。
     /// </summary>
+    /// <summary>这次布置复制的展位个数、复制后补改的 FSM 和提示名个数（记进日志）。</summary>
+    private static (int Clones, int Fsms, int Names) cloneFix;
+
     private static void ArrangeRow(string[] row, Vector3 origin, BossStatue template, Dictionary<string, BossStatue> stations)
     {
         for (int i = 0; i < row.Length; i++)
@@ -343,6 +349,11 @@ internal static class Hk1Hall
                 st.name = name;
                 st.dreamReturnGate.name = Hk1Lobby.ReturnGatePrefix + name;
                 stations.Add(name, st);
+                // 复制品的 FSM 在 Instantiate 里醒来时还不在手办屋：交互提示、CanTalk、提示名在这里补改（见 Hk1Lobby.FixClone）。
+                (int fsms, int names) = Hk1Lobby.FixClone(st.gameObject, template.gameObject);
+                cloneFix.Clones++;
+                cloneFix.Fsms += fsms;
+                cloneFix.Names += names;
             }
             // 前作的左特雕像挂在缩放过、受门禁控制的布景下；连同 Inspect、拉杆和回程门整座移出。
             st.transform.SetParent(null, false);
