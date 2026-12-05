@@ -33,6 +33,7 @@
 | `allowScenes` | 战斗中允许切去的场景（多场景的 Boss 战）。切到别的场景都改道回大厅，记作放弃。目前表里没有 Boss 用到它 |
 | `arena` | **神居场地**：入场门位置 `door`、朝向 `face`、加载时补丁 `patch`、特殊结局 `end`、进场步骤 `enter`、不关的交互物体 `keep`、挑战位 `challenge`、开战判定 `wake`（可写离开时的事件 `via`）、这一场不加载的附加场景 `noAdditive`。见 [`arena.md`](arena.md) 第 2 节 |
 | `journal`, `statueArt` | 只给长廊雕像找立绘用，不参与判胜 |
+| `music.replace` | 神居战斗曲（像前作神居的“神与荣耀”）：这一场里放到这些原版 MusicCue（按名字，例如 `Boss Strive`）时换成 `music/godhome.mp3`。设置 `Audio.GodhomeBossMusic`（游戏“音频”设置里的“神居战斗音乐”）关掉就放原版。见 `GodhomeMusic.cs` |
 | `debug.kill` | **只在调试自检里用**：对没有血量组件的 Boss 的“击杀”步骤 |
 | `debug.timeout / killInterval` | 自检这个 Boss 最多等几秒（默认用配置 `Debug.SelfTestStepTimeout`）；一击打空后隔几秒再打下一击（默认 5，让倒地 / 换阶段演出走完） |
 | `debug.killAdds` | `true` 时自检顺便打掉战斗场景里不是 Boss 的敌人；写成路径数组时只打这些路径下的（场景要先清小怪才推进阶段的 Boss，例如失缚怨魂） |

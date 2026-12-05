@@ -55,5 +55,9 @@
     "BIND_DESC_NEEDLE":  "挑战期间，织针等级最高为 {0} 级",
     "BIND_DESC_MASK":  "挑战期间，面具最多 {0} 格",
     "BIND_DESC_TOOLS":  "挑战期间，所有工具都失去作用",
-    "BIND_DESC_SILK":  "挑战期间，灵丝轴最多 {0} 格"
+    "BIND_DESC_SILK":  "挑战期间，灵丝轴最多 {0} 格",
+    "MUSIC_OPTION":  "神居战斗音乐",
+    "MUSIC_OPTION_GODHOME":  "神居",
+    "MUSIC_OPTION_ORIGINAL":  "原版",
+    "MUSIC_OPTION_DESC":  "神居里针姬、沙克拉、加蒙德与扎扎、失心加蒙德的战斗音乐"
 }

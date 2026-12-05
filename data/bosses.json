@@ -2362,6 +2362,12 @@
       "entry": {
         "scene": "Library_09"
       },
+      "music": {
+        "$comment": "神居战斗曲（像前作的“神与荣耀”）：原版在 Garmond Fighter 的 Music 状态放 Enemy Battle Mid。",
+        "replace": [
+          "Enemy Battle Mid"
+        ]
+      },
       "arena": {
         "$comment": "原版：人进 Start Range，Garmond Scene 的 Control 给加蒙德发 CITADEL CHARGE（冲进来 → Cit WalkTo → Cit NPC 变成对话 NPC），玩家答应切磋后 NPC 发 BATTLE START（Setup 1 设 Hero Battle、圈场地 → 吼叫 → Idle → 打）。门在 Start Range 里：加载那一刻场景控制就收到进入、发了 CITADEL CHARGE，加蒙德还在 Wait Hero In Position，事件丢了（0.9.0 全量自检停在 Dormant）。神居版进场后等它到 Dormant 再发一次 CITADEL CHARGE（原版同一个事件），到 Cit NPC 替玩家答应切磋：Cit NPC 打开对话 NPC 子物体 Citadel Library NPC，它的 Dialogue 一进 Idle 就切到原版答应以后的 Battle Start（结束对话、给加蒙德发 BATTLE START、关掉自己）。以前直接给加蒙德发 BATTLE START，对话 NPC 一直开着、停在 Idle：交互提示还在（按上会开始对话），听到织针曲、受惊（噪音）时对加蒙德播 Sing 动画（0.10.1 玩家报“中途变回对话模式”）。Quick Fight 那条是它和别的敌人打（Auto Target），不是和玩家打，不用。加蒙德的 FSM 用模板，结束动作靠模板 FSM 醒来后重插（Arena.OnFsmAwake）。 若原生入场已开始冲锋或已经就位，就直接等对话 NPC 的 Battle Start。",
         "health": {
@@ -2540,6 +2546,12 @@
       },
       "entry": {
         "scene": "Greymoor_08"
+      },
+      "music": {
+        "$comment": "神居战斗曲（像前作的“神与荣耀”）：原版在 Attack Enemies 的 Start Music? 放 Enemy Battle Mid。",
+        "replace": [
+          "Enemy Battle Mid"
+        ]
       },
       "arena": {
         "$comment": "沙克拉开局“不在”：Dialogue 的 Init 做完进 Start Away，给 Attack Enemies 发 START AWAY 把她藏起来，原版要玩家响铃（MAPPER CALL）她才瞬移过来；到场时人在场地里（Tele Range Hero Low 从 x=12.1 起）她就当同伴帮打敌人，人在左出口那边才 GO HOME 回 Idle、能切磋。补丁让 Dialogue 的 Init 做完直接进 Idle，她一直在家 (33.3, 5.7) 待着，进场后 Idle 时发 BATTLE HERO 开始切磋。门放在这场的非致命复活点 Death Respawn Marker NonLethal (37.4, 5.1)。原来的门在左出口 left2 的复活点 (8.5, 7.0)：她冲锋穿过人冲到 x≈1（镜头锁定区从 x=7 开始），之后一直停在 Charge Recover、不在画面里，自检的人不动，打不到她（0.9.0 跑了 5 次，2 次这样）。Greymoor_08 的 Boss Scene Loader 在 visitedBellhart、defeatedVampireGnatBoss、VampireGnatBossInAltLoc 都是 false 时加载 Greymoor_08_boss（荒沼翼主的备用地点），神居存档满足；荒沼翼主飞进她的 Enemy Range，Attack Enemies 的 Idle 收到 ENEMY（Trigger2dEvent 存下的 Target Enemy 是 Greymoor_08_boss 的 Vampire Gnat）进 Battle Cry Start 去打它（同伴模式），不是 BATTLE HERO 的切磋，人还没进场她就开打了（0.9.0 按审查修正后的完整 50 个和之后单跑 3 次都是这样，后 2 次日志记下了 ENEMY 和 Target Enemy；之前连跑 3 次没出现，推测是荒沼翼主当时没飞进范围）。noAdditive 让这一场不加载 Greymoor_08_boss。wake.via 只认经 BATTLE HERO 离开 Idle 才算开战，ENEMY（去打别的敌人）不算。Dialogue 停在 Idle 时听 INTERACT、SING（织针曲）、STARTLE（噪音）：开打时 Attack Enemies 的 Battle Cry Start 会关掉交互提示和 NPC 的看人动画，可 Dialogue 一直停在 Idle 的话，打着打着一受惊就播受惊动画、收尾时又打开交互提示和看人动画（Startle 的最后两步），之后她会像 NPC 一样转头，头上冒交谈提示，按上还会开始对话（0.10.1 玩家报“中途变回对话模式”）。原版答应切磋后走 End Dialogue 2（关交互）→ Start Battle（给响铃柱发 MAPPER SPAR START、给自己发 BATTLE HERO），之后停在 Start Battle 只等 MAPPER SPAR END。神居版开打后把 Dialogue 切到 Convo Check（关看人动画），它的四个对话分支都改接 End Dialogue 2，照原版停到 Start Battle；那里再发的 BATTLE HERO 在打斗的状态里只有 Target Enemy 接，去的是它本来就会去的 Target Hero（Fighting Hero 已经是真）。没在对话时 EndDialogue 直接结束（PlayMakerNPC.CloseDialogueBox）。",
@@ -3088,6 +3100,12 @@
       "entry": {
         "scene": "Coral_33"
       },
+      "music": {
+        "$comment": "神居战斗曲（像前作的“神与荣耀”）：原版在 Roar End 放 Enemy Battle Abyss。",
+        "replace": [
+          "Enemy Battle Abyss"
+        ]
+      },
       "arena": {
         "$comment": "开战判定：Control 的 Dormant 收到 EXIT（人出了 Can Start Range）回 Out of Start Range，那里收到 ENTER 又回 Dormant，两个都是等玩家的状态，所以写 Out of Start Range|Dormant；Dormant 收到 WAKE（人进 Stab Range）或 TOOK DAMAGE 才去 Roar Antic 开战。进场步骤关掉 Pre Garmond、打开加蒙德本体。 门改在加蒙德右侧，处于 Can Start Range 和 Stab Range 的交集，朝左面对他。落点的来历：最早的门 (23.7, 66.5) 就在加蒙德 (23.7, 62.0) 头上，进场就碰到（0.10.1 玩家反馈进场撞 Boss），当时往左挪到 18.7、朝右；0.10.8（PR #2）挪到右边 (29.5, 62.0)、朝左。",
         "door": [
@@ -3220,6 +3238,12 @@
       "additiveLoader": null,
       "entry": {
         "scene": "Peak_07"
+      },
+      "music": {
+        "$comment": "神居战斗曲（像前作的“神与荣耀”）：原版在 Roar Recover 放 Boss Strive。",
+        "replace": [
+          "Boss Strive"
+        ]
       },
       "arena": {
         "$comment": "加载时补丁让 Pinstress Control 的 Check 发 NO PINSTRESS 时也去 Pinstress（原版自己的状态，激活 Pinstress Scene、关掉 No Pinstress Scene），不走剧情检查；Check 前两个动作先 FindNamedChild 找到这两个物体（直接从 Pause 跳过去变量是空的，场景激活不了）。针姬本体在 Boss 的 Dormant 里关了渲染（SetMeshRenderer 0），原版是 NPC Control 的 Wake 2（雪堆被打醒）把它打开、关掉睡觉的贴图；Accept 只在“坐着”（Is Sitting）时才开渲染。以前进场直接从 Snow Sleep 设到 Accept，Wake 2 没走，整场看不见针姬（0.10.1 玩家报“开打直接隐身”，以前的自检截图里也只看得到她的针）。现在进场后等 NPC Control 到 Snow Sleep，发原版自己的 TEST（Snow Sleep → Wake 1 → Wake 2 → Wake 3：醒来的动画、开渲染、关睡觉贴图），到 Meet Ready（醒了、等玩家对话）再设到 Accept（原版接受切磋那一步：关交互、进 Battle Start 给 Boss 发 START BATTLE）。不再自己关睡觉的贴图：Wake 1 要等它的动画放完。 门放在左侧平台 (32, 87.4)，朝右面对针姬。（到 0.10.7 门在右边 44.0、朝左；0.10.8，PR #2 挪到左侧平台。）",

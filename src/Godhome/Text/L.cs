@@ -6,7 +6,7 @@ namespace Godhome;
 /// <summary>[Godhome] 文本。键值在 languages/zh.json、en.json，由 I18N 载入到 Mods.local.silksong.godhome 表。</summary>
 internal static class L
 {
-    private static readonly string Sheet = "Mods." + GodhomePlugin.Id;
+    internal static readonly string Sheet = "Mods." + GodhomePlugin.Id;
 
     internal static string Get(string key)
     {

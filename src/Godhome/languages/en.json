@@ -55,5 +55,9 @@
     "BIND_DESC_NEEDLE":  "Caps the Needle at upgrade level {0} for this challenge",
     "BIND_DESC_MASK":  "Caps your masks at {0} for this challenge",
     "BIND_DESC_TOOLS":  "Every tool falls silent for this challenge",
-    "BIND_DESC_SILK":  "Caps your spool at {0} silk for this challenge"
+    "BIND_DESC_SILK":  "Caps your spool at {0} silk for this challenge",
+    "MUSIC_OPTION":  "Godhome Battle Music",
+    "MUSIC_OPTION_GODHOME":  "Godhome",
+    "MUSIC_OPTION_ORIGINAL":  "Original",
+    "MUSIC_OPTION_DESC":  "Battle music for Pinstress, Shakra, Garmond & Zaza and Lost Garmond in Godhome"
 }

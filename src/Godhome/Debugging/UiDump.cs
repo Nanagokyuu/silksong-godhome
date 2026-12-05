@@ -54,6 +54,7 @@ internal static class UiDump
                     ("pauseMenuScreen", ui.pauseMenuScreen),
                     ("playModeMenuScreen", ui.playModeMenuScreen),
                     ("extrasMenuScreen", ui.extrasMenuScreen),
+                    ("audioMenuScreen", ui.audioMenuScreen),
                 })
                 {
                     sb.AppendLine();

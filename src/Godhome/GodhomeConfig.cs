@@ -43,9 +43,17 @@ internal static class GodhomeConfig
     internal static ConfigEntry<float> DebugPromoBotSeconds = null!;
     internal static ConfigEntry<bool> DebugPromoMuteMusic = null!;
     internal static ConfigEntry<string> DebugProbe = null!;
+    internal static ConfigEntry<bool> GodhomeBossMusic = null!;
+    internal static ConfigEntry<bool> DebugAudioMenuCheck = null!;
 
     internal static void Bind(ConfigFile cfg)
     {
+        DebugAudioMenuCheck = cfg.Bind("Debug", "AudioMenuCheck", false,
+            "调试用：到标题画面后自动打开“选项 → 音频”，选中“神居战斗音乐”、左右各切一次（最后切回原来的值），每步连界面截图到 BepInEx\\Godhome\\shots\\audiomenu-*。Debug.QuitAfterSelfTest 开着就之后退出游戏。\n" +
+            "Debug: at the title screen, open Options → Audio, select \"Godhome Battle Music\" and switch it both ways (ending on the original value), taking a screenshot with the UI at each step into BepInEx\\Godhome\\shots\\audiomenu-*. Quits afterwards when Debug.QuitAfterSelfTest is on.");
+        GodhomeBossMusic = cfg.Bind("Audio", "GodhomeBossMusic", true,
+            "神居里针姬、沙克拉、加蒙德与扎扎、失心加蒙德放神居的战斗曲（像前作神居的“神与荣耀”）；关掉 = 放原版音乐。游戏“音频”设置里的“神居战斗音乐”就是这一项。\n" +
+            "In Godhome, Pinstress, Shakra, Garmond & Zaza and Lost Garmond play the Godhome battle music (like Hollow Knight's Gods & Glory); off = their original music. Same as \"Godhome Battle Music\" in the game's Audio settings.");
         DebugPromo = cfg.Bind("Debug", "Promo", "",
             "调试用：录宣传片。按顺序跑这些段落（逗号分隔：menu,tools,atrium,hall,fights,pantheon,roof），边跑边把画面（1920×1080，60 帧）和声音录下来。留空 = 关。只在 Debug.Enabled、Safety.EnabledSlots 允许的槽里生效。\n" +
             "Debug: record promo footage. Runs these segments in order (comma separated: menu,tools,atrium,hall,fights,pantheon,roof) while recording the picture (1920x1080, 60 fps) and the sound. Empty = off. Only with Debug.Enabled on a slot allowed by Safety.EnabledSlots.");

@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.6 (2026-12-05)
+
+Godhome battle music, and a fix for Lace's missing music. Saves need no changes; pantheon records carry over.
+
+- **Godhome battle music.** Like Hollow Knight's Godhome, where Oro & Mato, Paintmaster Sheo and the Great Nailsage Sly fight to the Gods & Glory theme instead of a track of their own, four bosses who become opponents without a battle theme of their own now fight to a Godhome battle track in this mod: Pinstress, Shakra, Garmond & Zaza, and Lost Garmond. This applies only to fights started from the mod's Godhome save, never to your normal saves.
+- **A setting for it.** The game's Sound settings have a new row under Hero Voice: "Godhome Battle Music: Godhome / Original". It looks and works like the rows above it, and Reset to Defaults sets it back to Godhome. Changing it from the pause menu during a fight switches the track right away. The value is kept in the mod's BepInEx config (`Audio.GodhomeBossMusic`).
+- **Lace's first fight has its music again.** Lace starts fighting as soon as you arrive, before the room's own music has started. The room's music then arrived late and replaced her battle theme, leaving the fight silent. A room's music that arrives after a boss has started its battle theme is now ignored, and only during Godhome fights.
+
+神居战斗音乐，修好蕾丝第一战没有音乐。存档不用动，万神殿纪录照常保留。
+
+- **神居战斗音乐。** 前作神居里，奥罗与马托、画师希欧、大师斯莱打的是“神与荣耀”，不是自己的战斗曲。本作也有几位从 NPC 变成对手、没有自己战斗曲的，在神居里改放神居战斗曲：针姬、沙克拉、加蒙德与扎扎、失心加蒙德。只在神居存档开的战斗里换，普通存档不受影响。
+- **可以选。** 游戏的“声音”设置里，“主角声音”下面多了一行“神居战斗音乐：神居 / 原版”，样式和操作跟上面几行一样，“重置为默认值”会恢复成神居。战斗中在暂停菜单里改，正在放的马上换过去。设置存在模组的 BepInEx 配置里（`Audio.GodhomeBossMusic`）。
+- **蕾丝第一战有音乐了。** 蕾丝一进场就开打，比场景自己的背景乐还早；背景乐晚到，把她的战斗曲顶掉了，整场没有音乐。现在 Boss 已经放了战斗曲之后才到的场景背景乐不再放（只在神居的战斗里）。
+
 ## 0.12.5 (2026-12-05)
 
 A fix for statue difficulty tiers. Saves need no changes; pantheon records carry over.

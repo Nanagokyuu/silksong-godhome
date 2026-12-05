@@ -57,6 +57,8 @@
       <Binaries Include="../../data/kit.json" LocalDir="data" PackDir="plugins/data" />
       <Binaries Include="../../data/pantheons.json" LocalDir="data" PackDir="plugins/data" />
       <Binaries Include="../../data/hk1.json" LocalDir="data" PackDir="plugins/data" />
+      <!-- [Godhome] 神居战斗音乐（GodhomeMusic 读 music/godhome.mp3） -->
+      <Binaries Include="music/*.mp3" LocalDir="music" PackDir="plugins/music" />
     </ItemGroup>
     <PropertyGroup>
       <ThunderstoreDir>$(ProjectDir)/thunderstore</ThunderstoreDir>

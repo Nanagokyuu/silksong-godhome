@@ -19,7 +19,8 @@ namespace Godhome;
 /// - hud：HUD 滑入滑出的 FSM（GameCameras.hudCanvasSlideOut）每换一次状态记一行，带触发的事件；
 ///   谁调了 GameCameras.HUDIn / HUDOut、谁广播了 HUD IN / HUD OUT（带调用栈）；第一次见到这个 FSM 时整个写到 BepInEx\Godhome\probe-hud-fsm.txt。
 /// - audio：每秒记一次游戏最终输出的音量（AudioListener.GetOutputData 的均方根，dBFS）；
-///   换场景后记一次场景管理器挂的音频快照（名字、所属混音器，和丝之歌自己的角色混音器是不是同一个）和 AudioManager 的角色快照等待状态。
+///   换场景后记一次场景管理器挂的音频快照（名字、所属混音器，和丝之歌自己的角色混音器是不是同一个）和 AudioManager 的角色快照等待状态；
+///   神居战斗里每次混音快照切换（AudioMixerSnapshot.TransitionTo，包括不经过 AudioManager 的）记一行，带调用者。
 /// - arena=场景名前缀：进到这个场景后 10 秒内每 0.1 秒记大黄蜂的位置、速度、血量；0、1、3、6 秒各列一次大黄蜂附近的地面碰撞体和伤害区；
 ///   这些场景里所有 FSM 的状态变化（带事件名）。
 /// </summary>
@@ -76,7 +77,40 @@ internal sealed class Probe : MonoBehaviour
                 GodhomePlugin.Log.LogWarning($"[Godhome] 探针：HUD 的补丁没打上 / probe: hud patches failed: {e.Message}");
             }
         }
+        if (p.audioOn && audioHarmony == null)
+        {
+            // 混音快照的直接切换（FSM 的 TransitionToAudioSnapshot 之类不经过 AudioManager）：战斗里每次记一行，带调用者。
+            try
+            {
+                audioHarmony = new Harmony("local.silksong.godhome.probe.audio");
+                audioHarmony.Patch(AccessTools.Method(typeof(AudioMixerSnapshot), nameof(AudioMixerSnapshot.TransitionTo)), prefix: new HarmonyMethod(typeof(Probe), nameof(SnapshotPrefix)));
+            }
+            catch (Exception e)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 探针：混音快照的补丁没打上 / probe: snapshot patch failed: {e.Message}");
+            }
+        }
         SceneManager.sceneLoaded += p.OnSceneLoaded;
+    }
+
+    private static Harmony? audioHarmony;
+
+    private static void SnapshotPrefix(AudioMixerSnapshot __instance, float timeToReach)
+    {
+        try
+        {
+            ModeController? mc = ModeController.Instance;
+            if (__instance == null || mc == null || mc.State is not (LoomState.ToFight or LoomState.Fight or LoomState.Won) || !Allowed(GameManager.UnsafeInstance))
+            {
+                return;
+            }
+            string mixer = __instance.audioMixer != null ? __instance.audioMixer.name : "?";
+            GodhomePlugin.Log.LogInfo($"[Godhome] 探针 快照 / probe snapshot: {mixer}/{__instance.name} {timeToReach:0.##}s（{Scene()}，{mc.State}）← {Caller(2)}");
+        }
+        catch (Exception)
+        {
+            // 只是记日志。
+        }
     }
 
     private void OnDestroy() => SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -398,9 +432,13 @@ internal sealed class Probe : MonoBehaviour
 
     private IEnumerator AudioState(string scene)
     {
-        for (int i = 0; i < 2; i++)
+        // 进场后 0.5、3.5、8、15、25 秒各记一次（开打前后的音乐都看得到）。
+        float[] waits = { 0.5f, 3f, 4.5f, 7f, 10f };
+        float at = 0f;
+        for (int i = 0; i < waits.Length; i++)
         {
-            yield return new WaitForSecondsRealtime(i == 0 ? 0.5f : 3f);
+            yield return new WaitForSecondsRealtime(waits[i]);
+            at += waits[i];
             GameManager gm = GameManager.UnsafeInstance;
             if (gm == null || gm.GetSceneNameString() != scene || !Allowed(gm))
             {
@@ -416,8 +454,9 @@ internal sealed class Probe : MonoBehaviour
             string playing = "-";
             try
             {
-                musicNow = $"{(am.CurrentMusicCue != null ? am.CurrentMusicCue.name : "-")}："
-                    + string.Join(", ", am.MusicSources.Select(a => $"{(a.clip != null ? a.clip.name : "-")} {(a.isPlaying ? "放 / on" : "停 / off")} v{a.volume:0.##}"));
+                musicNow = $"{(am.CurrentMusicCue != null ? am.CurrentMusicCue.name : "-")}"
+                    + $"（音乐快照 / music snapshot {Snap(Traverse.Create(am).Field("currentMusicSnapshot").GetValue<AudioMixerSnapshot>())}）："
+                    + string.Join(", ", am.MusicSources.Select(a => $"{(a.clip != null ? a.clip.name : "-")} {(a.isPlaying ? "放 / on" : "停 / off")} v{a.volume:0.##} t{a.time:0.0}{(a.loop ? " loop" : "")}"));
                 playing = string.Join(", ", FindObjectsByType<AudioSource>(FindObjectsSortMode.None)
                     .Where(a => a != null && a.isPlaying)
                     .GroupBy(a => a.outputAudioMixerGroup != null ? $"{a.outputAudioMixerGroup.audioMixer.name}#{a.outputAudioMixerGroup.audioMixer.GetInstanceID()}/{a.outputAudioMixerGroup.name}" : "-")
@@ -427,7 +466,7 @@ internal sealed class Probe : MonoBehaviour
             {
                 musicNow = "出错 / error: " + e.Message;
             }
-            GodhomePlugin.Log.LogInfo($"[Godhome] 探针 音频 / probe audio {scene} +{(i == 0 ? 0.5f : 3.5f):0.0}s：{fields}；"
+            GodhomePlugin.Log.LogInfo($"[Godhome] 探针 音频 / probe audio {scene} +{at:0.0}s：{fields}；"
                 + $"丝之歌角色混音器 / our actor mixer {(ours != null ? ours.name + "#" + ours.GetInstanceID() : "-")}；"
                 + $"等待恢复 / waitingToUnpause {AudioStatic("waitingToUnpause")} levelIsReady {AudioStatic("levelIsReady")} csmReady {AudioStatic("customSceneManagerIsReady")}；"
                 + $"当前音乐 / music now {musicNow}；在放的声源 / playing sources {playing}");

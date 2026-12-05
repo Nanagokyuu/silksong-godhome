@@ -53,10 +53,13 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
         // 前作神居：雕像怎么合并、特殊雕像、五扇门接哪个万神殿（要在雕像表、万神殿表之后读）。
         Hk1Hall.Load(Path.Combine(PluginDir, "data", "hk1.json"));
         PatchAll();
+        // 神居战斗音乐（music/godhome.mp3）：设置开着就先读进来。
+        GodhomeMusic.Install(this);
         gameObject.AddComponent<ModeController>();
         gameObject.AddComponent<LoomUI>();
         gameObject.AddComponent<DebugTools>();
         Probe.Install(gameObject);
+        AudioMenuCheck.Install(gameObject);
         Log.LogInfo($"[Godhome] {Name} {Version} loaded / 已加载：{BossCatalog.All.Count} 个 Boss，调试模式 / debug = {GodhomeConfig.DebugMode.Value}");
     }
 

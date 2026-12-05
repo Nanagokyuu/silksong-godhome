@@ -55,6 +55,12 @@ internal sealed class BossDef
     /// </summary>
     public string[] StatueArt = Array.Empty<string>();
 
+    /// <summary>
+    /// 神居战斗音乐（music.replace）：这一场里放到这些原版 MusicCue（按名字）时换成神居的战斗曲（见 GodhomeMusic）。
+    /// 设置 Audio.GodhomeBossMusic 关掉就不换。
+    /// </summary>
+    public string[] MusicReplace = Array.Empty<string>();
+
     /// <summary>只在调试自检里用：对没有血量组件的 Boss 执行“击杀”。</summary>
     public List<FsmStep> DebugKill = new();
 
@@ -419,6 +425,18 @@ internal static class BossCatalog
         }
         b.Journal = Strings(o["journal"]);
         b.StatueArt = Strings(o["statueArt"]);
+        if (o["music"] is JToken music)
+        {
+            if (music is JObject mo)
+            {
+                Unknown(mo, MusicKeys, id, "music.");
+                b.MusicReplace = Strings(mo["replace"]);
+            }
+            else
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] {id}: music 不是对象，忽略 / music is not an object, ignored");
+            }
+        }
         if (o["debug"] is JObject debug)
         {
             b.DebugKill = Steps(debug["kill"], id, "debug.kill");
@@ -437,9 +455,10 @@ internal static class BossCatalog
     private static readonly HashSet<string> TopKeys = new()
     {
         "$comment", "id", "name", "variant", "titleKey", "tier", "act", "region", "scene", "additive", "hostScene", "additiveLoader",
-        "entry", "bossObjects", "hp", "flags", "prerequisites", "allowScenes", "journal", "statueArt", "arena", "debug", "notes",
+        "entry", "bossObjects", "hp", "flags", "prerequisites", "allowScenes", "journal", "statueArt", "arena", "debug", "notes", "music",
     };
     private static readonly HashSet<string> EntryKeys = new() { "scene" };
+    private static readonly HashSet<string> MusicKeys = new() { "$comment", "replace" };
     private static readonly HashSet<string> ArenaKeys = new() { "$comment", "door", "face", "wake", "encountered", "patch", "skipWaves", "end", "enter", "keep", "challenge", "noAdditive", "hudGrace", "playerBounds", "health", "clearPersistent" };
     private static readonly HashSet<string> DebugKeys = new() { "$comment", "kill", "timeout", "killInterval", "killAdds", "react", "holdKill" };
 

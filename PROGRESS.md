@@ -2029,6 +2029,76 @@ DataManager 1.2.2 的包根目录放 dll，另有 `plugins/languages/`；Install
   - 万神殿自检 p1 没跑：BossLevel 0 时补丁什么都不做。
 - 以后测试的注意：Steam 登记在 G: 的时候，要用直接启动的脚本，否则会启动你那份游戏。
 
+#### 0.12.5 发布（12-05 03:01）
+
+你的话：“发 0.12.5”。
+
+- ce3e3d6e：版本号 0.12.5，CHANGELOG（中英）。
+  - 写了重织、断丝对特殊伤害也生效。
+  - 提醒压低伤害的模组（比如 NoMore2Damage）会盖掉难度档。
+- 发布包从干净的 ce3e3d6e 打：451201 字节，SHA-256 `F6E3B9965E966A6ABD8EBA96488D5E9953E278FA263D7CA7799876CE2585F9CC`，
+  留底 `builds\release-v0.12.5\`。
+  - DLL 是 0.12.5+ce3e3d6e，包含 TierSpecialDamagePatch。
+  - 包里的 `install.sh` 和仓库一致。
+  - 测试游戏装的是这个正式包。
+- 发布包没有再进游戏复测：
+  - 远端 02:45 重启过，之后 <桌面账户> 会话一直有人在用（空闲 none，ChatGPT/Codex 开着）。
+  - 代码和上面巡视 56/56 的构建一样，只多了版本号和 CHANGELOG。
+  - 没有前作的 p1 没跑：BossLevel 0 时补丁什么都不做。
+  - 织忆圣所的 HallTour 也没跑：测试脚本没有这个模式。
+- 重启后 <桌面账户> 会话里的 Windows-MCP 没起来：
+  - 登录时（02:46）桌面还没准备好，服务报 “No active interactive desktop for physical input control” 退出了。
+  - 03:00 重新运行计划任务 windows-mcp-server，监听 127.0.0.1:8000，在会话 1。
+  - 以后远端重启后要先查 8000 端口。
+- 发布：
+  - 公开仓库导出 `<工作目录>\tmp\export-0.12.5b`（来自 ce3e3d6e，168 个文件，扫描干净）。
+  - 第一次导出 `export-0.12.5` 时 ssh 断线，没用它，重导了这一份。
+  - 改了 6 个文件：CHANGELOG、PROGRESS、版本号、TierSpecialDamagePatch.cs、HallTour.cs、Hk1Tour.cs；没放 thunderstore.yml。
+  - 提交 4a5d9bd（passionsugar 的 noreply，没有 Co-Authored-By），快进推送 `3857374..4a5d9bd`。
+  - Release v0.12.5 是 Latest，tag 在 4a5d9bd5。
+  - 附件下载回来 SHA 一致，GitHub 记的 digest 也一致；中英说明正常。说明见 `<工作目录>\tmp\notes-0.12.5.md`。
+  - Thunderstore 没碰，私有仓库没有推送。你 G: 那份游戏装的还是 0.12.4，没动。
+
+### 第二十三轮：神居战斗音乐、音频设置选项、蕾丝一门的音乐（2026-12-05，Claude，未发布）
+
+你的话：“前代神居有些boss会用特定的神与荣耀bgm……丝之歌应该也有类似的boss吧 你筛选出来把bgm换成这个 在游戏设置里提供可选项
+玩家是用这个音乐还是原版 记住ui要符合原本游戏的还有就是蕾丝一门本来应该播放lace的但是没音乐”（附了 `silksonggodhome.mp3`）。
+
+- 换曲的 Boss（照前作：从 NPC 变成对手、本来没有自己战斗曲的那几个，奥罗与马托、画师希欧、大师斯莱那样）：
+  - 针姬（Boss Strive）、沙克拉（Enemy Battle Mid）、加蒙德与扎扎（Enemy Battle Mid）、失心加蒙德（Enemy Battle Abyss）。
+  - 写在 bosses.json 的 `music.replace`（原版 MusicCue 名）。曲子放在插件目录 `music/godhome.mp3`（6,104,872 字节，SHA-256 `1943C667…3688`）。
+- 做法（`Audio/GodhomeMusic.cs`）：AudioManager.ApplyMusicCue 的前缀，只在神居战斗里、这一场的场景里，把表里的原曲换成替身
+  （同样的快照，主声道放这首）；每首原曲一份固定的替身，重复放不会从头开始。曲子启动时读进内存（保持压缩）。
+- 设置（`Audio/MusicOption.cs`）：游戏“声音”设置里，“主角声音”下面加一行“神居战斗音乐：神居 / 原版”，复制原版那一行
+  （字体、左右箭头、选中光标、说明文字都是原版的），值存在 BepInEx 配置 `Audio.GodhomeBossMusic`（默认神居）；
+  “重置为默认值”也会恢复它。战斗中在暂停菜单里改，正在放的马上换过去。
+- 蕾丝一门没音乐的原因（实测确认）：神居把人直接放在开战范围里，蕾丝进场就开打、放 LaceBattle；场景管理器自己的背景乐
+  Deep Docks 等镜头对准主角以后才放，晚一步到，把战斗曲顶掉了。原版里玩家从场景口走过去，场景的早就放了。
+  - 修法：这一场里，场景管理器进场时那一次（看调用栈认）的背景乐，晚于 Boss 的曲子到就挡；混音快照晚于 Boss 换过的快照到也挡。
+    区域音乐、战斗场景、Boss 自己 FSM 换的都不挡。按场次（FightSerial）清空记录。
+- Codex 审查（gpt-6.2-astra，xhigh）7 条，6 条属实已修：场景的混音快照也要管、区域音乐不能误挡、按场次和场景限定、
+  替代曲要按解析后的记、菜单行连进导航后出错不能删、战斗中改设置要马上换。
+  没改的一条：开着设置时曲子常驻内存（压缩约 6 MB），关掉不卸。
+- 调试工具：`Debug.AudioMenuCheck`（标题画面自动打开“选项 → 声音”，截图、选中、左右切换、看导航）；
+  探针 audio 新记战斗里每次混音快照切换（包括 FSM 直接切的）。
+- 实测（你说“开始”后，14:07–14:20，测试那份 Z:，直接启动；先把整个存档目录备份到 `backups\2026-12-05_140718`，
+  72 个文件逐个核对；结束后槽 3 从备份放回，整个存档目录 69 个文件和备份 0 处不同；第二次菜单检查同样，备份 `2026-12-05_141829`）：
+  - 菜单：新的一行和原版样式一致；右切写成原版、左切回到神居；导航 主角声音 ↔ 神居战斗音乐 ↔ 重置为默认值。截图和界面结构在
+    `<工作目录>\tmp\r23\chain-run1\1-menu\`、`<工作目录>\tmp\r23\chain\1-menu\`。
+  - 五场自检 5/5 通过（每场先观察 30 秒不打），`<工作目录>\tmp\r23\chain-run1\2-bosses\`：
+    - 蕾丝一门：放 LaceBattle（8 秒、25 秒都在放，主声道音量 1），Deep Docks 晚到被挡；输出 -17 到 -27 dBFS，没有静音。
+    - 针姬、沙克拉、加蒙德与扎扎、失心加蒙德：都换成神居战斗曲，Boss 的 FSM 随后把音乐快照直接切到 Normal，
+      输出 -9 到 -22 dBFS。探针里“音乐快照 Silent”只是 AudioManager 记的值，FSM 直接切的它不知道。
+  - 第一次菜单检查发现检查工具在标题画面出来前每帧调 UIManager.instance，刷了 2751 条错误日志；改了，第二次 0 条。
+    剩下 5 条 “Couldn't find a Game Manager / GameCameras” 第二十一轮的日志里也有，不是这次的。
+- 提交：1f854361、3ad1581d、b107d713、459d4777（本地镜像同步）。私有仓库没有推送，没有发布，Thunderstore 没碰。
+- 注意：
+  - t_deploy 打包会覆盖 `builds\Godhome-LoomOfRecollection-0.12.5.zip`（现在是 459d4777 的测试包）；
+    0.12.5 正式包在 `builds\release-v0.12.5\`，GitHub 上的附件没动。
+  - 发布前要先问你：这首 mp3 能不能放进公开仓库和发布包（标签里的作者 cunningguitarriffs984，标题 uploaded_song_2）。
+    `export-public.ps1` 现在会把它一起导出。
+  - 你 G: 那份游戏装的还是 0.12.4，没动。
+
 ## 万神殿（2026-11-23，插件 0.8.0）
 
 你的要求：修好奥罗比特（特罗比奥）的两个 bug，然后照前作搭万神殿：五个万神殿、四种束缚、界面和前作一样但用本作的素材。前厅你选了“单独建前厅”。设计见 `docs/pantheon-design.md`。

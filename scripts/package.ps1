@@ -29,17 +29,19 @@ try {
     $name = "Godhome-LoomOfRecollection-$ver"
     $root = Join-Path $stage $name
     $plug = Join-Path $root 'BepInEx/plugins/Godhome'
-    New-Item -ItemType Directory -Force (Join-Path $plug 'data'), (Join-Path $plug 'languages') | Out-Null
+    New-Item -ItemType Directory -Force (Join-Path $plug 'data'), (Join-Path $plug 'languages'), (Join-Path $plug 'music') | Out-Null
     Copy-Item $dll $plug
     Copy-Item (Join-Path $built 'data/*.json') (Join-Path $plug 'data')
     Copy-Item (Join-Path $built 'languages/*.json') (Join-Path $plug 'languages')
-    # 数据表、语言表和源码里的应该一模一样（构建时复制的就是它们）：两边的文件列表一样、每个文件的 hash 一样
+    # 神居战斗音乐（GodhomeMusic 读 music/godhome.mp3）。
+    Copy-Item (Join-Path $built 'music/*.mp3') (Join-Path $plug 'music')
+    # 数据表、语言表、音乐和源码里的应该一模一样（构建时复制的就是它们）：两边的文件列表一样、每个文件的 hash 一样
     # （Codex 审计 0.10.3：以前只核对三个表，漏了 hk1.json，也不管多出来的、少了的）。
-    foreach ($pair in @(@('data', 'data'), @('languages', 'src/Godhome/languages'))) {
-        $d, $srcDir = $pair[0], (Join-Path $Godhome.Root $pair[1])
-        $src = @(Get-ChildItem $srcDir -Filter *.json -File | ForEach-Object Name | Sort-Object)
-        $got = @(Get-ChildItem (Join-Path $plug $d) -Filter *.json -File | ForEach-Object Name | Sort-Object)
-        if ($src.Count -eq 0) { throw "[Godhome] $srcDir 里没有 json" }
+    foreach ($pair in @(@('data', 'data', '*.json'), @('languages', 'src/Godhome/languages', '*.json'), @('music', 'src/Godhome/music', '*.mp3'))) {
+        $d, $srcDir, $filter = $pair[0], (Join-Path $Godhome.Root $pair[1]), $pair[2]
+        $src = @(Get-ChildItem $srcDir -Filter $filter -File | ForEach-Object Name | Sort-Object)
+        $got = @(Get-ChildItem (Join-Path $plug $d) -Filter $filter -File | ForEach-Object Name | Sort-Object)
+        if ($src.Count -eq 0) { throw "[Godhome] $srcDir 里没有 $filter" }
         if (($src -join '|') -ne ($got -join '|')) { throw "[Godhome] $d/ 的文件和构建出来的不一样：源码 / source [$($src -join ', ')]，包里 / package [$($got -join ', ')]" }
         foreach ($f in $src) {
             if ((Get-FileHash (Join-Path $srcDir $f)).Hash -ne (Get-FileHash (Join-Path (Join-Path $plug $d) $f)).Hash) { throw "[Godhome] $d/$f 和构建出来的不一样" }

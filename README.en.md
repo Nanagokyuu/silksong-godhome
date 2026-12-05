@@ -9,6 +9,7 @@ A boss-revisit and pantheon boss-rush mod for *Hollow Knight: Silksong* (BepInEx
 - **A separate save**: on the main menu, pick an empty save slot, then choose "The Loom of Recollection" in the play mode menu. You start with every ability, tool and crest. Your normal saves are not touched: the mod only changes things inside this save.
 - **Boss revisits**: 50 boss fights. You enter through a dream gate and come back to the statue afterwards. Three difficulty tiers (Plain Weave, Double Weave, Severed Thread).
 - **Pantheons**: five pantheons, four bindings (needle, masks, silk, tools), rest stops along the way and a results screen at the end. The fifth pantheon unlocks after you clear the first four.
+- **Godhome battle music**: as in Hollow Knight's Godhome, Pinstress, Shakra, Garmond & Zaza and Lost Garmond fight to a Godhome battle track in this mod's Godhome; switch back to the original in the game's Sound settings.
 - **Hollow Knight's Godhome (optional)**: if *Hollow Knight* is installed on the same PC, the lobby, the workshop, the pantheon doors, the rest-stop spa and the pantheon transition effects and sounds come from the original Godhome scenes. They are read at runtime from your own copy of the game; nothing from either game is included in this repository or the release archives. Without *Hollow Knight*, the mod builds its own sanctum from Silksong's assets.
 
 ## Install
