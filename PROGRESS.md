@@ -2185,6 +2185,45 @@ DataManager 1.2.2 的包根目录放 dll，另有 `plugins/languages/`；Install
 - 提交：90c14a34（本地镜像 21a0787）。私有仓库没有推送，没有发布，Thunderstore 没碰。
   测试游戏装的是 90c14a34 的测试包；正式包 `builds\release-v0.12.6\` 没动。你 G: 那份游戏没动（还是 0.12.4）。
 
+#### 0.12.7 发布（12-05 19:23）
+
+你的话：“发 0.12.7”。包含第二十四轮（蛆水、丝轴、复制展位的提示）和第二十五轮（原初罪者白屏）。
+
+- e3e614a4：版本号 0.12.7；CHANGELOG（中英）。README 没改（没有新功能）。
+- 发布包从干净的 e3e614a4 打：6567761 字节，SHA-256 `0D3CB42B85F147F26172E9EFD57D6FB457D291AA517DA6DD2154F81395B2F7A4`，
+  留底 `builds\release-v0.12.7\`。
+  - DLL 是 0.12.7+e3e614a4；`music/godhome.mp3` 和仓库的一致；`install.sh` 是仓库那份填上版本号（两处 `{VERSION}`）。
+  - 测试游戏装的是这个正式包。
+- 发布包没有再进游戏复测：代码和第二十五轮实测的 90c14a34 一样，只多了版本号和 CHANGELOG。
+- 发布：
+  - 公开仓库导出 `<工作目录>\tmp\export-0.12.7`（来自 e3e614a4，172 个文件，扫描干净）。
+  - 改了 9 个文件，没有新增；没放 thunderstore.yml。
+  - 提交 74c9b55（passionsugar 的 noreply，没有 Co-Authored-By），快进推送 `d35b886..74c9b55`。
+  - 公开仓库的 git 自动整理（geometric repack）报了写 multi-pack-index 没权限，提交和推送都成功，`git fsck` 没问题。
+  - Release v0.12.7 是 Latest，tag 在 74c9b55b。
+  - 附件下载回来 SHA 一致，GitHub 记的 digest 也一致；中英说明正常。说明见 `<工作目录>\tmp\notes-0.12.7.md`。
+  - Thunderstore 没碰，私有仓库没有推送。你 G: 那份游戏装的还是 0.12.4，没动。
+
+#### PR #6 审查（12-05 21:20，没合并）
+
+你的话：“审查新的pr”。PR #6（Nanagokyuu，fix/hk1-workshop-hero-lighting，30fb48e8）：前作手办屋里大黄蜂偏暗。
+PR #5（复制展位不能挑战）作者看到 0.12.7 已经修了，自己关了。
+
+- 问题属实：手办屋（GG_Workshop）的环境光是纯黑，大黄蜂的材质开了 IS_HERO / IS_CHARACTER，吃环境光变暗；我们上一轮的截图里面具发灰、披风暗。
+- 做法：只在前作神居、环境光很暗的房间里，给大黄蜂的 tk2dSprite 加 CAN_DESATURATE，让它用自己的实例材质；
+  再在 `tk2dSprite.UpdateMaterial` 的后缀里关掉实例材质的 IS_HERO / IS_CHARACTER，饱和度照 `_HeroDesaturation` 设。
+  不动场景光，不碰共享材质。场景更新、回标题、放弃前作神居时还原。
+- 核实（反编译）：tk2dSprite 的关键字和实例材质、DisableKeyword 不切回原材质、UpdateScene 写环境光和 `_HeroDesaturation`，都和 PR 说的一样。
+- 在 0.12.7 上能干净合并；编译 0 警告 0 错误；软依赖检查通过（224 个类型）。
+- 实测（槽 3，测试那份 Z:，直接启动；`query user` 看过，hy 闲置近 5 小时）：PR 加上只用于测试的日志，跑前作巡视。
+  - 103 项全过，两份日志都没有异常。
+  - 每次进手办屋都换上（4 张图集的实例材质），进战场、回前厅那一刻就还原（日志里还原和那个场景的 UpdateScene 同一时刻）。
+  - 我原先怀疑“切场景时活动场景还是旧的，后缀会跳过”，实测不是：UpdateScene 时活动场景已经是新场景。
+  - 截图：手办屋里面具区域平均亮度约 97 → 138，石像、地面不变；战场里的大黄蜂和以前一样。
+  - 结果在 `<工作目录>\tmp\pr6\chain\`；备份 `backups\2026-12-05_210811`，槽 3 放回后整个存档目录 69 个文件和备份 0 处不同。
+- 小问题（不挡合并）：`tk2dSprite.UpdateMaterial` 每换一帧都会调，所以这个后缀在所有 tk2d 精灵上都跑，没激活时第一行就返回，开销可以忽略。
+- 测试游戏已经换回 0.12.7 的 DLL；临时 worktree 删了。私有仓库、公开仓库都没动。
+
 ## 万神殿（2026-11-23，插件 0.8.0）
 
 你的要求：修好奥罗比特（特罗比奥）的两个 bug，然后照前作搭万神殿：五个万神殿、四种束缚、界面和前作一样但用本作的素材。前厅你选了“单独建前厅”。设计见 `docs/pantheon-design.md`。

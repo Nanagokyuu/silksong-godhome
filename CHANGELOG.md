@@ -2,6 +2,16 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.8 (2026-12-05)
+
+Hornet is no longer dimmed in the Hall of Gods, contributed by Nanagokyuu (PR #6). Saves need no changes; pantheon records carry over.
+
+- **Hornet looks normal in the Hall of Gods** (Hollow Knight Godhome). The hall is lit only by its spotlights, and its ambient light is black. Silksong's shader darkens Hornet by the ambient light, so in the hall she looked much darker: a grey mask and a dull cloak. In dark Hollow Knight rooms like this one, Hornet now ignores the ambient light. The statues and the room keep their dark look, and Hornet goes back to normal as soon as you leave.
+
+手办屋里大黄蜂不再偏暗，由 Nanagokyuu 贡献（PR #6）。存档不用动，万神殿纪录照常保留。
+
+- **手办屋里的大黄蜂恢复正常亮度**（前作神居）。手办屋只靠聚光灯照亮，环境光是纯黑。丝之歌的着色器会按环境光压暗大黄蜂，所以她在手办屋里明显偏暗：面具发灰，披风发暗。现在在这种很暗的前作房间里，大黄蜂不受环境光影响；石像和房间照旧是暗调，一离开就恢复原样。
+
 ## 0.12.7 (2026-12-05)
 
 Fixes for statue fights and the Hall of Gods. Saves need no changes; pantheon records carry over.
