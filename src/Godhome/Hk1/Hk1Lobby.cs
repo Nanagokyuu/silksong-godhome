@@ -118,6 +118,7 @@ internal static class Hk1Lobby
         Active = false;
         Hk1Hall.Forget();
         Hk1Doors.Forget();
+        Hk1HeroLighting.Restore();
     }
 
     /// <summary>回标题：下次进神居存档时重新定（打包结果留着）。</summary>
@@ -131,6 +132,7 @@ internal static class Hk1Lobby
         Active = false;
         Hk1Hall.Forget();
         Hk1Doors.Forget();
+        Hk1HeroLighting.Restore();
     }
 
     /// <summary>回程门：雕像（手办屋里前作雕像的物体名）或万神殿的门（door:p1）→ 场景和门名。不认识返回 null。</summary>
@@ -504,6 +506,7 @@ internal static class Hk1Lobby
         {
             PantheonLifeblood.RefreshHub(SceneManager.GetSceneByName(scene));
         }
+        Hk1HeroLighting.Sync(scene, RenderSettings.ambientLight);
         GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居：到了 {scene}（到现在醒来时改过的 FSM / fsms fixed on awake so far: {awakeFixed}，按模板重建的 / template inits {Hk1TemplatePromptPatch.calls}，提示 / prompt prefab {(PromptPrefab() != null ? "ok" : "-")}）");
         if (GodhomeConfig.DebugMode.Value)
         {
